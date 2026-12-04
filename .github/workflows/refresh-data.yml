@@ -189,7 +189,15 @@ jobs:
             exit 0
           fi
           if [ "$EVENT_NAME" = "schedule" ] && [ -f data/bundle_meta.json ]; then
-            read -r pin schema < <(Rscript --vanilla -e 'source("scripts/producer_lib.R"); cat(NEON_RELEASE_PIN, BUNDLE_SCHEMA)')
+            # Capture first, then read from a here-string (which ends in a newline).
+            # `read < <(Rscript ... cat(...))` hit EOF without a newline, returned 1,
+            # and `set -e` ended the step with no message (run 42376400985, 2026-11-07).
+            pin_schema=$(Rscript --vanilla -e 'source("scripts/producer_lib.R"); cat(NEON_RELEASE_PIN, BUNDLE_SCHEMA, "\n")')
+            read -r pin schema <<< "$pin_schema"
+            if [ -z "${pin:-}" ] || [ -z "${schema:-}" ]; then
+              echo "::error title=Release pin unreadable::scripts/producer_lib.R did not print NEON_RELEASE_PIN and BUNDLE_SCHEMA (got '$pin_schema')."
+              exit 1
+            fi
             have_pin=$(jq -r '.release // empty' data/bundle_meta.json)
             have_schema=$(jq -r '.bundle_schema // empty' data/bundle_meta.json)
             if [ "$have_pin" = "$pin" ] && [ "$have_schema" = "$schema" ]; then
@@ -397,7 +405,7 @@ jobs:
             git push origin "$branch:refs/heads/$branch"
           fi
           pushed_commit=""
-          for attempt in 1 2 3 4 5; do
+          for _ in 1 2 3 4 5; do
             pushed_commit=$(git ls-remote --heads origin "refs/heads/$branch" | awk '{print $1}')
             [[ "$pushed_commit" == "$published_commit" ]] && break
             sleep 2
@@ -435,7 +443,7 @@ jobs:
           fi
 
           pr_record=""
-          for attempt in 1 2 3 4 5; do
+          for _ in 1 2 3 4 5; do
             pr_record=$(gh pr list --head "$branch" --base main --state open \
               --json url,baseRefName,headRefName,headRefOid \
               --jq 'if length == 1 then .[0] | [.url,.baseRefName,.headRefName,.headRefOid] | @tsv else "" end')
