@@ -941,7 +941,7 @@ server <- function(input, output, session) {
                           ` ` = character(0), check.names = FALSE)
       return(DT::datatable(empty, escape = FALSE, rownames = FALSE,
                            options = list(dom = "t", language = list(emptyTable =
-                             "Pick a species above to see where it was trapped.")))) }
+                             "No bundled site has this species recorded.")))) }
     yrs <- ifelse(is.na(r$year_min) | is.na(r$year_max), "–",
                   ifelse(r$year_min == r$year_max, as.character(r$year_min),
                          sprintf("%d–%d", r$year_min, r$year_max)))
