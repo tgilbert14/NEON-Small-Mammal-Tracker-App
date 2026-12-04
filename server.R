@@ -409,6 +409,24 @@ server <- function(input, output, session) {
     # never carries the direction call alone, so it survives colour-blindness.
     ca$ccol <- mapply(ec_corr_color, ca$layer, ca$r, MoreArgs = list(dark = is_dark()))
     n_drv <- nrow(ca)
+    # phone width: the long x title and the two-line note ran off both edges and
+    # the bar labels clipped, so a narrow card gets short labels and the same
+    # caveats stacked on short lines (the speciesBar pattern)
+    narrow <- isTRUE(session$clientData$output_envDriverRank_width < 500)
+    p_note <- if (!is.null(pv) && is.finite(pv$p)) {
+      if (narrow) sprintf("<br>top bar p = %.2f%s", pv$p,
+                          if (pv$p >= ENV_P_GATE) ", apparent: does not beat chance" else "")
+      else sprintf(" · top bar shuffle-null p = %.2f%s", pv$p,
+                   if (pv$p >= ENV_P_GATE) " (apparent: it does not beat chance)" else "")
+    } else if (!is.null(pv)) {
+      if (narrow) "<br>series too short for a p" else " · series too short for a p"
+    } else ""
+    drv_note <- if (narrow)
+      sprintf("tap a bar to overlay it below · sorted by strength<br>best of %d driver%s × ≤13 lags%s<br>bars aren't independent evidence",
+              n_drv, if (n_drv == 1) "" else "s", p_note)
+    else
+      sprintf("tap a bar to overlay that driver below · sorted by strength · best of %d driver%s × ≤13 lags%s<br>left of 0 = inverse (more driver → lower catch rate) · bars aren't independent evidence",
+              n_drv, if (n_drv == 1) "" else "s", p_note)
     # Bars are clickable (source = "driverRank", customdata = the layer key): a
     # click overlays that driver on the abundance plot below — the ranking IS the
     # driver switcher. Sorted by strength |r| regardless of sign; the sign/dir
@@ -416,26 +434,28 @@ server <- function(input, output, session) {
     plot_ly(ca, x = ~r, y = ~factor(label, levels = label), type = "bar",
       orientation = "h", source = "driverRank", customdata = ~layer,
       marker = list(color = ~ccol),
-      text = ~sprintf("r %+.2f · %s · n=%d", r, lab, n), textposition = "auto",
+      text = if (narrow) ~sprintf("%+.2f", r) else ~sprintf("r %+.2f · %s · n=%d", r, lab, n),
+      textposition = "auto", cliponaxis = FALSE,
       hovertemplate = ~paste0("<b>", label, "</b><br>r %{x:+.2f} (", dir, ") at ", lab,
                               " · n=", n, "<br><i>tap to overlay below</i><extra></extra>")) %>%
       plotly_theme(legend = FALSE) %>%
       plotly::layout(
-        xaxis = list(title = "deseasonalized correlation with catch-per-effort (r) · left of 0 = inverse",
+        xaxis = list(title = if (narrow) "r · left of 0 = inverse"
+                             else "deseasonalized correlation with catch-per-effort (r) · left of 0 = inverse",
                      range = c(-1, 1), zeroline = TRUE, zerolinecolor = "rgba(31,42,48,0.35)"),
         yaxis = list(title = ""),
-        margin = list(b = 84),
+        margin = if (narrow) list(t = 16, b = 128) else list(b = 84),
         # cohesion + honesty: the bars ARE the switcher, sorted by strength; and
-        # they're collinear stages of one seasonal cascade, not independent evidence
-        annotations = list(list(
-          text = sprintf("tap a bar to overlay that driver below · sorted by strength · best of %d driver%s × ≤13 lags%s<br>left of 0 = inverse (more driver → lower catch rate) · bars aren't independent evidence",
-                         n_drv, if (n_drv == 1) "" else "s",
-                         if (!is.null(pv) && is.finite(pv$p))
-                           sprintf(" · top bar shuffle-null p = %.2f%s", pv$p,
-                                   if (pv$p >= ENV_P_GATE) " (apparent: it does not beat chance)" else "")
-                         else if (!is.null(pv)) " · series too short for a p" else ""),
-          x = 0, y = -0.36, xref = "paper", yref = "paper", xanchor = "left", yanchor = "top",
-          align = "left", showarrow = FALSE, font = list(size = 10, color = dcol("#8a97a8"))))) %>%
+        # they're collinear stages of one seasonal cascade, not independent evidence.
+        # Narrow: right-anchored under the axis title so it can use the label gutter.
+        annotations = list(if (narrow)
+          list(text = drv_note, x = 1, y = 0, yshift = -64, xref = "paper", yref = "paper",
+               xanchor = "right", yanchor = "top", align = "left", showarrow = FALSE,
+               font = list(size = 10, color = dcol("#8a97a8")))
+        else
+          list(text = drv_note,
+               x = 0, y = -0.36, xref = "paper", yref = "paper", xanchor = "left", yanchor = "top",
+               align = "left", showarrow = FALSE, font = list(size = 10, color = dcol("#8a97a8"))))) %>%
       plotly::event_register("plotly_click")
   })
 
@@ -3327,21 +3347,28 @@ server <- function(input, output, session) {
     # WCAG 1.4.3: this is the ONLY on-chart label naming a data gap — it must be
     # legible, not a whisper. dcol() keeps the dark-mode grey but swaps to a
     # ~4.9:1 slate on the light panel; nudged 10->11px as the sole affordance.
-    band_lbls <- lapply(gi, function(k) list(text = "no sampling",
+    # Set vertically: side by side, horizontal labels ran into each other wherever
+    # two gaps sat close (SRER 2021 and 2024 on desktop, every gap on a phone).
+    band_lbls <- lapply(gi, function(k) list(text = "no sampling", textangle = -90,
       x = sdates[k] + (sdates[k + 1] - sdates[k]) / 2, y = 0.5, xref = "x", yref = "paper",
       showarrow = FALSE, font = list(color = dcol("#9aa7b4"), size = 11, family = "Rubik")))
+    # phone width: the one-line note ran past the right axis, so it wraps short
+    narrow <- isTRUE(session$clientData$output_mnkaPlot_width < 500)
     p <- plotly_theme(p) %>% plotly::layout(
       yaxis  = list(title = "MNKA (individuals known alive)", color = acc(), rangemode = "tozero"),
       # #7a8896 was 3.63:1 on white (secondary-axis title/spike/legend note) — under
       # the text gate; muted_ink() clears 4.5:1 on white AND stays legible on navy.
-      yaxis2 = list(title = "captures per 100 trap-nights (site total)", color = muted_ink(),
+      yaxis2 = list(title = if (narrow) "captures / 100 trap-nights" else "captures per 100 trap-nights (site total)",
+                    color = muted_ink(),
                     overlaying = "y", side = "right", gridcolor = "rgba(0,0,0,0)", rangemode = "tozero"),
       xaxis  = list(title = "", showspikes = TRUE, spikemode = "across",
                     spikethickness = 1, spikecolor = "#7a8896", spikedash = "dot"),
       hovermode = "x", margin = list(t = 44), shapes = bands,
-      annotations = c(list(list(text = "⋯ dotted = SITE-TOTAL catch-per-effort · right axis, its own scale (don't compare its height to the coloured per-plot lines)",
-        x = 0, y = 1.08, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom",
-        showarrow = FALSE, font = list(color = muted_ink(), size = 11, family = "Rubik"))), band_lbls)) %>% ctx_anno()
+      annotations = c(list(list(
+        text = if (narrow) "⋯ dotted = site total<br>right axis, own scale"
+               else "⋯ dotted = SITE-TOTAL catch-per-effort · right axis, its own scale (don't compare its height to the coloured per-plot lines)",
+        x = 0, y = 1.08, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom", align = "left",
+        showarrow = FALSE, font = list(color = muted_ink(), size = if (narrow) 10 else 11, family = "Rubik"))), band_lbls)) %>% ctx_anno()
     # hidden y3 for the env area: pure background context (y2 already holds CPUE)
     if (!is.null(es))
       p <- p %>% plotly::layout(yaxis3 = c(env_axis_spec(es$layer, show = FALSE),
