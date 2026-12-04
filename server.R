@@ -1583,6 +1583,7 @@ server <- function(input, output, session) {
     click <- function(key) sprintf("Shiny.setInputValue('statClick', '%s', {priority:'event'})", key)
     vb <- function(value, title, icon, accent, key, tip = NULL, pct = FALSE) {
       div(class = "stat-card", style = sprintf("--accent:%s;", accent), title = tip, onclick = click(key),
+        role = "button", tabindex = "0",
         div(class = "stat-icon", bs_icon(icon)),
         div(class = "stat-body",
           div(class = "stat-value",
