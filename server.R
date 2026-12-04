@@ -486,9 +486,7 @@ server <- function(input, output, session) {
   if (!LIVE_FETCH) shinyjs::hide(selector = ".prov-toggle")
 
   # ---- data ingestion -----------------------------------------------------
-  ingest <- function(data.raw, label, is_demo = FALSE) {
-    rv$is_demo <- is_demo
-    if (is_demo) rv$loaded_key <- NULL   # demo isn't a site+window; don't let the guard match it
+  ingest <- function(data.raw, label) {
     d <- clean_mam(data.raw)
     if (is.null(d) || sum(d$is_capture) == 0) {
       session$sendCustomMessage("loadDone", list())   # hide the loading overlay
@@ -571,7 +569,7 @@ server <- function(input, output, session) {
     nav_select("tabs", land)
     # restore the leaderboard category + env layer the user had, where the new
     # site can honor them (env layer only if this site offers it).
-    if (!is.null(rv$pendingLeaderCat) && !is_demo) {
+    if (!is.null(rv$pendingLeaderCat)) {
       updateRadioButtons(session, "leaderCat", selected = rv$pendingLeaderCat)
     }
     rv$pendingLeaderCat <- NULL
@@ -582,16 +580,12 @@ server <- function(input, output, session) {
     rv$pendingEnvLayer <- NULL
     session$sendCustomMessage("countUp", list())
     session$sendCustomMessage("loadDone", list())   # hide the loading overlay
-    # delighters: deep-linkable URL + persist last-site / recents. Only here, on a
-    # real successful load, and only for a true site (never the demo path which
-    # carries no site+window key). updateQueryString fires on load, not per tick.
-    # delighters: deep-linkable URL + persist last-site / recents. Only here, on a
-    # real successful load, and only for a true site (never the demo path). The
-    # localStorage write goes through shinyjs::runjs (a direct client-side eval)
-    # rather than a custom-message handler, so the ring update + the live input
-    # refresh happen in one reliable client call. updateQueryString fires on load,
-    # not per reactive tick.
-    if (!is_demo && !is.null(site_code) && nzchar(site_code)) {
+    # delighters: deep-linkable URL + persist last-site / recents, only here on a
+    # real successful load. The localStorage write goes through shinyjs::runjs (a
+    # direct client-side eval) rather than a custom-message handler, so the ring
+    # update + the live input refresh happen in one reliable client call.
+    # updateQueryString fires on load, not per reactive tick.
+    if (!is.null(site_code) && nzchar(site_code)) {
       # push (not replace) so the browser Back button returns to the previous
       # site or the picker; a load that came from Back/Forward leaves history as is
       if (!isTRUE(from_history))
@@ -599,11 +593,10 @@ server <- function(input, output, session) {
       shinyjs::runjs(sprintf("if(window.smtSaveSite) smtSaveSite(%s);",
                              jsonlite::toJSON(site_code, auto_unbox = TRUE)))
     }
-    # positive confirmation it worked (the demo path shows its own toast)
-    if (!is_demo)
-      showNotification(tagList(bs_icon("check-circle-fill"),
-        HTML(paste0(" Loaded <b>", htmltools::htmlEscape(label), "</b>"))),
-        type = "message", duration = 4)
+    # positive confirmation it worked
+    showNotification(tagList(bs_icon("check-circle-fill"),
+      HTML(paste0(" Loaded <b>", htmltools::htmlEscape(label), "</b>"))),
+      type = "message", duration = 4)
     invisible(TRUE)
   }
 
@@ -1595,7 +1588,6 @@ server <- function(input, output, session) {
     div(
       div(class = "hero-site",
         bs_icon("broadcast-pin"), span(class = "hero-site-label", `data-site` = mode_chr(d$siteID), rv$site_name %||% rv$label),
-        if (isTRUE(rv$is_demo)) span(class = "demo-pill", bs_icon("stars"), " DEMO"),
         span(class = "hero-site-range", fmt_range(cs$date_min, cs$date_max)),
         actionLink("changeSite", tagList(bs_icon("arrow-left-circle"), " change site"),
                    class = "hero-change"),
@@ -3634,7 +3626,7 @@ server <- function(input, output, session) {
     content = function(file) {
       d <- rv$data; req(d)
       cc <- tryCatch(detect_cc(), error = function(e) NULL)
-      render_report_pdf(file, d, rv$label %||% mode_chr(d$siteID), isTRUE(rv$is_demo), cc)
+      render_report_pdf(file, d, rv$label %||% mode_chr(d$siteID), cc = cc)
     },
     contentType = "application/pdf"
   )

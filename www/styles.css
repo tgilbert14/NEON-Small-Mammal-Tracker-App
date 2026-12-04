@@ -283,7 +283,6 @@ body {
 
 .hero-site { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 2px 10px; color: var(--pine); font-size: 14px; }
 .hero-site-label { font-weight: 700; color: var(--ink); }
-.demo-pill { background: #fdf3e0; color: #8a5a10; border: 1px solid var(--gold); font-weight: 800; font-size: 10.5px; letter-spacing: 1px; padding: 2px 8px; border-radius: 20px; }
 .hero-site-range { color: var(--muted); font-size: 13px; border-left: 1px solid var(--line); padding-left: 10px; }
 
 /* ---- hero stat band (clickable) --------------------------------------- */
@@ -1600,9 +1599,6 @@ svg.smt-pin-lines {
 .hero-site .hero-site-range { color: #9fb0cf !important; border-left-color: rgba(255,255,255,.18) !important; }
 .hero-site .hero-site-hint  { color: #9fb0cf !important; }
 .hero-site .hero-site-hint .bi { color: #ffd24a !important; }
-.hero-site .demo-pill {
-  background: rgba(255,210,74,.16) !important; color: #ffd24a !important; border-color: var(--gold) !important;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .app-hero::before, .brand-mark, .app-emoji,
