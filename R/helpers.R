@@ -2122,7 +2122,8 @@ site_insights <- function(d, lb = NULL, cs = NULL) {
   if (cs$n_male + cs$n_female > 0) {
     skew <- if (cs$n_male > cs$n_female * 1.2) "male-skewed"
             else if (cs$n_female > cs$n_male * 1.2) "female-skewed" else "fairly even"
-    out <- c(out, sprintf("The catch was <b>%s</b> (%s males, %s females identified).",
+    # n_male / n_female count captures (handling events), not animals
+    out <- c(out, sprintf("The catch was <b>%s</b> (%s male and %s female captures).",
                           skew, fmt_int(cs$n_male), fmt_int(cs$n_female)))
   }
   out

@@ -2744,8 +2744,8 @@ server <- function(input, output, session) {
       return(insight_banner("geo-fill", tone = "navy",
         "No between-grid recaptures: every tagged animal stayed on its home grid (high site fidelity)."))
     insight_banner("share-fill", tone = "navy",
-      HTML(sprintf("<span class='ci-hero'>%d</span> of %d tagged individuals were recaptured across <b>2+ grids</b>. Toggle <b>recapture movement</b> (top-right) to see the links: curved lines connect successive capture plots, <i>not</i> tracked routes, and a long gap between the two just means the animal went undetected in between. <a href='#' class='inspect-link' onclick=\"Shiny.setInputValue('showMovers', Math.random(), {priority:'event'}); return false;\">Inspect these %d &raquo;</a>",
-        rf$n_movers, rf$n_tagged, rf$n_movers)))
+      HTML(sprintf("<span class='ci-hero'>%s</span> of %s tagged individuals were recaptured across <b>2+ grids</b>. Toggle <b>recapture movement</b> (top-right) to see the links: curved lines connect successive capture plots, <i>not</i> tracked routes, and a long gap between the two just means the animal went undetected in between. <a href='#' class='inspect-link' onclick=\"Shiny.setInputValue('showMovers', Math.random(), {priority:'event'}); return false;\">Inspect these %s &raquo;</a>",
+        fmt_int(rf$n_movers), fmt_int(rf$n_tagged), fmt_int(rf$n_movers))))
   })
 
   # rows the two QC inspectors are showing, so "Download these rows" writes
@@ -3819,10 +3819,10 @@ server <- function(input, output, session) {
       div(class = "about-card",
         h4("\U0001F43E What this is"),
         p("An (unofficial) explorer for NEON's small-mammal box-trapping data product ",
-          tags$code("DP1.10072.001"), ". Pick a site and date window and the app pulls every published capture, then reconstructs each individual's ", tags$b("capture career"), " from its ear-tag ID.")),
+          tags$code("DP1.10072.001"), ". Pick a site and date window and the app loads every published capture in its bundled NEON release, then reconstructs each individual's ", tags$b("capture career"), " from its ear-tag ID.")),
       div(class = "about-card",
         h4(bs_icon("arrow-repeat"), " How fresh is the data?"),
-        p("Each site ships as a pre-built, compressed bundle. An automated job prepares and validates a new candidate ", tags$b("late on the first Saturday night of each month"), " (around 11 pm Arizona time). It reaches production only after its exact site, schema, index, checksum, package, and offline-start gates pass and the review PR is intentionally merged."),
+        p("Each site ships as a pre-built, compressed bundle. An automated job builds and checks a new candidate ", tags$b("early on the first Saturday of each month"), " (about 6:15 am Arizona time). It goes live only after every site, schema, index, checksum, package and offline-start check passes and a person merges the review pull request."),
         p("The public app is bundle-only for fast, reproducible starts. Local builds that deliberately install the optional NEON fetch tooling can enable ", tags$b("Include provisional"), " to inspect newer, still-unpublished records; that control stays hidden in production.")),
       div(class = "about-card",
         h4(bs_icon("calculator"), " The Chonk Index · what it measures"),
