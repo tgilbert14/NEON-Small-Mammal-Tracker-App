@@ -1649,6 +1649,14 @@ server <- function(input, output, session) {
     ))
   }
   observeEvent(input$statClick, open_stat_modal(input$statClick))
+  # These two click sources belong to plots that draw only after a site loads
+  # (the driver ranking only once the Population tab opens). plotly checks after
+  # every flush that each source read by event_data() was registered by a drawn
+  # plot, so each new session logged two "source ID ... is not registered"
+  # warnings. Register them up front, exactly as plotly's renderPlotly does
+  # (plotly:::register_plot_events).
+  session$userData$plotlyShinyEventIDs <- unique(c(session$userData$plotlyShinyEventIDs,
+    "plotly_click-speciesBar", "plotly_click-driverRank"))
   # the species bar advertises a click (source = "speciesBar") — wire it to the
   # same ranked species breakdown so the affordance isn't a dead end
   observeEvent(event_data("plotly_click", source = "speciesBar"), open_stat_modal("species"))
