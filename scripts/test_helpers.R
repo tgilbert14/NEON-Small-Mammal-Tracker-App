@@ -678,4 +678,147 @@ check(identical(mam_grid_complete(c("TEST-complete", "test-partial", NA, " "),
         gb3$status == ke$status && gb3$N == ke$N && !gb3$incomplete_grid,
       "gridCompletion: a night mapped incomplete holds its bout out and marks the plot-month")
 
+# ==== 2026-12-04 sampling effort (effort audit D1-D7, the Atlas feed) =========
+# Real SRER and HARV records, where the old and new values differ. Numbers are
+# docs/audit-fixes/2026-12-04-sampling-effort.md.
+source(file.path(root, "R", "sampling_notes.R"), chdir = TRUE)
+
+# D2: the grid-size break is found in the records at SRER (100 -> 49 traps in
+# May 2017) and nowhere at HARV; before this there was no break at all
+sg <- grid_design_breaks(srer$d)
+check(nrow(sg) == 1L && identical(sg$ym, "2017-05") && sg$traps_before > 90 &&
+        sg$traps_after >= 45 && sg$traps_after <= 50 && sg$plots >= sg$plots_tested / 2 &&
+        nrow(grid_design_breaks(harv$d)) == 0L && nrow(grid_design_breaks(NULL)) == 0L,
+      sprintf("SRER grid-size break at 2017-05 (%.0f to %.0f traps per grid-night); none at HARV",
+              sg$traps_before, sg$traps_after))
+gn_s <- grid_night_traps(srer$d)
+check(stats::median(gn_s$traps[gn_s$date < as.Date("2017-03-31")]) > 90 &&
+        stats::median(gn_s$traps[gn_s$date >= as.Date("2017-05-17")]) < 50,
+      "traps per grid-night count distinct grid cells with a trap set (SRER ~96 before, ~47 after)")
+# the detection series breaks there; the old k-only flag did not
+ss <- srer$cc$series
+ib <- which(ss$date >= as.Date("2017-05-01"))[1]
+check(isTRUE(ss$grid_break[ib]) && isTRUE(ss$design_break[ib]) && sum(ss$grid_break) == 1L &&
+        identical(ss$k_mode[ib], ss$k_mode[ib - 1L]),
+      sprintf("closed_capture_series breaks SRER at %s on grid size (the nights-per-bout flag alone did not)",
+              ss$ym[ib]))
+check(!any(harv$cc$series$grid_break) &&
+        !any(closed_capture_series(srer$d, srer$b, grid_breaks = as.Date(character()))$series$grid_break),
+      "no grid break at HARV, or when the caller passes no break dates")
+
+# D3: mean N-hat per grid-month on one grid design (SRER 51 over both designs, 40 from May 2017)
+check(mean_nhat_one_design(srer$cc) == 51 &&
+        mean_nhat_one_design(srer$cc, as.Date("2017-05-01")) == 40 &&
+        is.na(mean_nhat_one_design(NULL)) &&
+        mean_nhat_one_design(harv$cc, as.Date(NA)) == mean_nhat_one_design(harv$cc),
+      "Compare's mean N-hat per grid-month at SRER: 51 across both grid designs, 40 from May 2017 on")
+
+# D1: plotTrend as captures per 100 trap-nights (SRER D. merriami: 139 vs 127
+# captures in Oct 2016 and Oct 2017, but 11.5 vs 22.6 per 100 trap-nights)
+sc <- species_cpue_series(srer$d)
+dm <- sc[sc$scientificName == "Dipodomys merriami", , drop = FALSE]
+o16 <- dm[dm$ym == "2016-10", ]; o17 <- dm[dm$ym == "2017-10", ]
+check(o16$captures == 139 && o17$captures == 127 &&
+        round(o16$cpue, 1) == 11.5 && round(o17$cpue, 1) == 22.6 &&
+        abs(o16$cpue - 100 * o16$captures / o16$trap_nights) < 1e-9,
+      sprintf("species_cpue_series SRER D. merriami Oct 2016 vs Oct 2017: %d vs %d captures, %.1f vs %.1f per 100 trap-nights",
+              o16$captures, o17$captures, o16$cpue, o17$cpue))
+# effort is every row in scope, zero-capture months included, no zero-effort month
+tn_all <- tapply(srer$d$trap_effort, srer$d$ym, sum, na.rm = TRUE)
+check(all(dm$trap_nights > 0) &&
+        isTRUE(all.equal(unname(dm$trap_nights), unname(as.numeric(tn_all[dm$ym])))) &&
+        any(sc$captures == 0) && length(unique(table(sc$ym))) == 1L &&
+        !any(c("2020-04", "2021-08") %in% sc$ym),
+      "species_cpue_series: effort from all rows in scope, zero months kept, every species on every trapped month")
+y16 <- dm[substr(dm$ym, 1, 4) == "2016", ]; y22 <- dm[substr(dm$ym, 1, 4) == "2022", ]
+check(sum(y16$captures) == 869 && sum(y22$captures) == 146 &&
+        round(100 * sum(y16$captures) / sum(y16$trap_nights), 1) == 12.0 &&
+        round(100 * sum(y22$captures) / sum(y22$trap_nights), 1) == 11.7,
+      "SRER D. merriami 2016 vs 2022: 869 vs 146 captures, 12.0 vs 11.7 per 100 trap-nights")
+
+# D5: MNKA per trapped grid (Sept 2016 summed 416 over 8 plots = 52; the
+# D. merriami peak 182 in Dec 2016 over 6 plots = 30.3)
+pg <- mnka_per_grid(mnka_series(srer$d))
+s9 <- pg[pg$ym == "2016-09", ]
+pgd <- mnka_per_grid(mnka_series(srer$d, "Dipodomys merriami"))
+pk <- pgd[which.max(pgd$mnka_per_grid), ]
+check(s9$mnka_sum == 416 && s9$n_plots == 8L && s9$mnka_per_grid == 52 &&
+        max(pgd$mnka_sum) == 182 && round(pk$mnka_per_grid, 1) == 30.3 &&
+        identical(pk$ym, "2016-12"),
+      "mnka_per_grid: SRER Sept 2016 416 over 8 plots = 52; D. merriami peak 182 = 30.3 per grid (Dec 2016)")
+
+# D7 and the floor: one floor, the yearly index's
+check(identical(EFFORT_FLOOR_MONTHS, as.integer(formals(annual_cpue_index)$min_months)) &&
+        identical(EFFORT_FLOOR_TN, eval(formals(annual_cpue_index)$min_trap_nights)),
+      "the effort floor is annual_cpue_index()'s (3 trapped months, 300 trap-nights)")
+ey <- effort_by_year(srer$d)
+e16 <- ey[ey$year == 2016, ]; e20 <- ey[ey$year == 2020, ]; e18 <- ey[ey$year == 2018, ]
+check(round(e16$trap_nights) == 7256 && !e16$thin && e16$traps_per_night > 90 && e18$traps_per_night < 50 &&
+        e20$thin && grepl("trapped month", e20$thin_reason) &&
+        isTRUE(all.equal(sum(ey$trap_nights), sum(srer$d$trap_effort, na.rm = TRUE))),
+      "effort_by_year SRER: 7,256 trap-nights in 2016, 2020 below the floor, trap-nights sum to the record")
+
+# the Atlas feed: the app's own functions, both signals, a thin flag with a reason
+as_s <- annual_signals(srer$d, "SRER", breaks = sg)
+a16 <- as_s[as_s$year == 2016, ]
+check(identical(names(as_s), c("site", "year", "signal", "value", "unit", "effort", "effort_unit", "thin", "note")) &&
+        round(a16$value[a16$signal == "mammal_cpue_pooled"], 2) == 37.65 &&
+        round(a16$value[a16$signal == "mammal_cpue"], 2) == -3.92 &&
+        abs(a16$value[a16$signal == "mammal_cpue"] -
+              annual_cpue_index(srer$d)$value[annual_cpue_index(srer$d)$year == 2016]) < 1e-4 &&
+        all(round(a16$effort) == 7256) && !anyNA(as_s$value) &&
+        all(as_s$thin[as_s$year == 2020]) && all(grepl("effort floor", as_s$note[as_s$thin])) &&
+        all(grepl("49 traps from May 2017", as_s$note[as_s$year == 2017], fixed = TRUE)),
+      "annual_signals SRER 2016: pooled 37.65 and month-adjusted -3.92 per 100 trap-nights; 2020 thin with its reason")
+
+# The committed feed meets contract neon-annual-signals-v1, item by item
+feed <- readRDS("data/annual_signals.rds")
+fa <- attributes(feed)
+feed_key <- paste(feed$site, feed$year, feed$signal)
+axis_form <- sub("^.*axis label: (.*)\\.$", "\\1", fa$signals[["mammal_cpue"]])
+check(identical(class(feed), "data.frame") &&                                              # 1
+        identical(vapply(feed, function(v) class(v)[1], character(1)), ANNUAL_SIGNALS_COLS) &&
+        !anyNA(feed[c("site", "year", "signal", "unit", "effort_unit", "thin", "note")]) && # 2
+        !anyDuplicated(feed_key) && all(feed$effort > 0) &&                                # 3
+        all(is.finite(feed$value)) && any(feed$thin) &&                                    # 4
+        all(tapply(feed$unit, feed$signal, function(u) length(unique(u))) == 1L) &&        # 5
+        all(is.finite(feed$effort) & feed$effort >= 0) &&                                  # 6
+        identical(fa$contract, "neon-annual-signals-v1") &&                                # 7
+        identical(fa$product, "DP1.10072.001") && identical(fa$release, "RELEASE-2026") &&
+        identical(fa$data_through, "2024-11-12") && grepl("fewer than 3 trapped months", fa$thin_rule) &&
+        identical(names(fa$signals), c("mammal_cpue", "mammal_cpue_pooled")) &&
+        identical(axis_form, "captures/100 trap-nights vs month mean") && nchar(axis_form) <= 40 &&
+        !any(vapply(c(fa, as.list(feed)), function(v) inherits(v, c("POSIXt", "Date")), logical(1))) &&
+        length(annual_signals_contract_problems(feed)) == 0L,
+      sprintf("data/annual_signals.rds meets contract neon-annual-signals-v1: %d rows, note never NA (%d empty), short axis form for mammal_cpue",
+              nrow(feed), sum(feed$note == "")))
+# ... and the check bites: an NA note, a tibble, or a missing attribute fails it
+bad_note <- feed; bad_note$note[1] <- NA
+bad_attr <- feed; attr(bad_attr, "release") <- NULL
+check(any(grepl("NA in note", annual_signals_contract_problems(bad_note))) &&
+        any(grepl("plain data.frame", annual_signals_contract_problems(tibble::as_tibble(feed)))) &&
+        any(grepl("release attribute", annual_signals_contract_problems(bad_attr))),
+      "the feed contract check catches an NA note, a tibble and a missing release")
+
+# D6: the notes table follows its contract
+SN <- SAMPLING_NOTES
+check(all(c("site", "start", "end", "kind", "label", "text", "source_label", "source_url") %in% names(SN)) &&
+        all(nchar(SN$label) <= 40) && all(lengths(strsplit(SN$text, "\\s+")) <= 30) &&
+        all(SN$kind %in% c("design", "gap", "site", "method")) &&
+        !any(grepl("—", c(SN$label, SN$text))) && all(nzchar(SN$source_label)) &&
+        all(!is.na(SN$start)) && all(is.na(SN$end) | SN$end >= SN$start),
+      sprintf("SAMPLING_NOTES: %d rows, labels <= 40 characters, one sentence of <= 30 words, a source each", nrow(SN)))
+sn_s <- sampling_notes_for("SRER", breaks = sg)
+check(any(sn_s$label == "49 traps from May 2017") && !any(sn_s$source_label == "Measured from the NEON records") &&
+        all(sn_s$site %in% c("SRER", "all")) &&
+        any(sampling_notes_for("JERC", breaks = data.frame(date = as.Date("2024-05-01"), ym = "2024-05",
+                                                            traps_before = 100, traps_after = 80))$label ==
+              "80 traps from May 2024"),
+      "sampling_notes_for: SRER's documented break, no duplicate measured row; an undocumented break gets a measured note")
+mk_s <- sampling_marks("SRER", unique(srer$d$date[srer$d$trap_effort > 0 & !is.na(srer$d$date)]), breaks = sg)
+ln <- mk_s[mk_s$type == "line", ]
+check(any(ln$label == "49 traps from May 2017" & ln$x0 == as.Date("2017-04-16")) &&
+        all(nchar(mk_s$label) <= 40) && all(mk_s$x1 >= mk_s$x0),
+      "sampling_marks: a dashed line labelled '49 traps from May 2017' half a month before May 2017")
+
 cat(sprintf("\nAll %d helper contract tests passed.\n", passed))

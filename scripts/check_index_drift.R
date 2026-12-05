@@ -2,6 +2,8 @@
 # Rebuild them in a scratch copy of the repo (about a minute) and compare
 # content, not bytes: columns and rows sorted, then all.equal. A bundle
 # change without an index rebuild, or an index edited by hand, fails here.
+# The Atlas feed (data/annual_signals.rds) has its own, stricter identical()
+# check in ci/test.sh (scripts/check_annual_signals.R).
 src <- normalizePath(".")
 work <- file.path(tempdir(), "index-drift")
 unlink(work, recursive = TRUE)

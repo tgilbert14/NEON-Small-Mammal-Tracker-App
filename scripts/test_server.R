@@ -31,6 +31,12 @@ showNotification <- function(ui, ...) {
   notes$text <- c(notes$text, paste(as.character(ui), collapse = ""))
   invisible("id")
 }
+# Modals: keep the last one shown so a modal's content can be checked.
+modals <- new.env(); modals$last <- NULL
+showModal <- function(ui = NULL, session = shiny::getDefaultReactiveDomain()) {
+  modals$last <- paste(as.character(ui), collapse = "")
+  shiny::showModal(ui, session = session)
+}
 
 source("server.R")
 # ui.R helpers (footer suite directory and provenance) are checked directly
@@ -204,6 +210,61 @@ shiny::testServer(server, {
         "edge months draw as hollow markers")
   check(!any(mn_s$edge) || grepl("edge month: MNKA is biased low here", mj, fixed = TRUE),
         "edge-month hover says MNKA is biased low")
+
+  # ---- 2026-12-04 sampling effort (effort audit D1-D7) ----------------------
+  # D2: SRER's grid change is marked on the MNKA, captures-over-time and
+  # detection charts; D1: captures over time is a rate per 100 trap-nights
+  check(grepl("49 traps from May 2017", mj, fixed = TRUE),
+        "MNKA chart marks SRER's grid change (49 traps from May 2017)")
+  tj <- paste(as.character(output$plotTrend), collapse = "")
+  check(grepl("captures per 100 trap-nights", tj, fixed = TRUE) &&
+          grepl("in %s trap-nights", gsub("[0-9,]+", "%s", tj), fixed = TRUE) &&
+          grepl("49 traps from May 2017", tj, fixed = TRUE),
+        "captures over time: per 100 trap-nights on the axis, raw captures and trap-nights in the hover, the grid change marked")
+  dj <- paste(as.character(output$detectPlot), collapse = "")
+  check(grepl("49 traps from May 2017", dj, fixed = TRUE),
+        "detection chart marks the grid change")
+  check(any(detect_cc()$series$grid_break), "the detection series breaks at the grid change")
+  check(grepl('"fill":"toself"', dj, fixed = TRUE) && !grepl('"fill":"tonexty"', dj, fixed = TRUE),
+        "the 95% band is one closed polygon per unbroken run, never bridged across a break")
+
+  # the one "How this site was sampled" view: yearly effort and dated notes
+  session$setInputs(samplingHow = "||0.1")
+  hw <- modals$last %||% ""
+  check(grepl("How SRER was sampled", hw, fixed = TRUE) && grepl("Trap-nights", hw, fixed = TRUE) &&
+          grepl("SRER grids cut from 100 traps", hw, fixed = TRUE) &&
+          grepl("2020*", hw, fixed = TRUE) && grepl("below the effort floor", hw, fixed = TRUE),
+        "the sampling view lists yearly effort, greys 2020 with its reason and carries SRER's notes")
+
+  # D5: the monthly-series CSV leads with MNKA per trapped grid and carries
+  # effort, the rate and the sampling note beside every count
+  sc_csv <- utils::read.csv(output$dlSeriesCsv, stringsAsFactors = FALSE)
+  check(all(c("mnka_per_grid", "mnka_sum_plots", "n_plots", "captures", "trap_nights",
+              "cpue_per100tn", "traps_per_grid_night", "sampling_note") %in% names(sc_csv)) &&
+          !"mnka" %in% names(sc_csv) &&
+          sc_csv$mnka_per_grid[sc_csv$ym == "2016-09"] == 52 &&
+          sc_csv$mnka_sum_plots[sc_csv$ym == "2016-09"] == 416 &&
+          grepl("49 traps from May 2017", sc_csv$sampling_note[sc_csv$ym == "2017-05"], fixed = TRUE),
+        "series CSV: MNKA per grid (Sept 2016: 416 over 8 plots = 52), effort, rate and the May 2017 note")
+
+  # D3: Compare carries both rates and N-hat on one grid design
+  pk <- compare_pack("SRER"); ph <- compare_pack("HARV")
+  check(pk$nhat_pm == 40 && identical(format(pk$nhat_from, "%Y-%m"), "2017-05") &&
+          round(pk$cpue, 1) == 41.6 && round(ph$cpue, 1) == 18.8 &&
+          round(pk$ind_rate, 1) == 148.7 && round(ph$ind_rate, 1) == 69.2 && is.na(ph$nhat_from),
+        "compare: SRER N-hat 40 from May 2017; 41.6 vs 18.8 captures per 100 and 148.7 vs 69.2 individuals per 1,000 trap-nights")
+
+  # D4: search ranks by individuals per 1,000 trap-nights, peak MNKA per grid;
+  # the range summary names the top site by that rate
+  session$setInputs(searchTaxon = "Dipodomys merriami")
+  sr <- search_taxon_rows()
+  check(identical(sr$site[1], "SRER") && round(sr$mnka_per_grid[1], 1) == 30.3 &&
+          all(diff(sr$ind_per_1k_tn) <= 0),
+        "search: D. merriami sorted by individuals per 1,000 trap-nights, SRER peak 30.3 per grid")
+  session$setInputs(rangeSpecies = "Peromyscus maniculatus")
+  rs_html <- html_of(output$rangeSummary$html)
+  check(grepl("highest rate at <b>KONA</b>", rs_html, fixed = TRUE) && grepl("41.3", rs_html, fixed = TRUE),
+        "range summary: P. maniculatus highest rate at KONA (41.3 per 1,000 trap-nights), not ONAQ by raw count")
 })
 
 # item 4: Hurlbert rarefaction on a small fixture

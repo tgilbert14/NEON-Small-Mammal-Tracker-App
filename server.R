@@ -119,6 +119,130 @@ server <- function(input, output, session) {
   # returns the light twin #63727d (4.96:1 on white) / #9fb0c4 (6.2:1 on navy).
   muted_ink <- function() if (is_dark()) "#9fb0c4" else "#63727d"
 
+  # Sampling marks on a time axis (sampling_marks(), R/sampling_notes.R): a thin
+  # dashed line for a design change, a light band for a gap. Each label carries
+  # the note's one sentence as hover text. Line labels sit at the top of the
+  # plot, alternating between two rows so neighbours never overlap, and turn to
+  # the left of their line in the right 40% of the axis. Returns
+  # list(shapes, annotations) for the caller to append to its own layout lists.
+  marks_layout <- function(mk, xr, narrow = FALSE, width = NA, band_labels = TRUE) {
+    out <- list(shapes = list(), annotations = list(), headroom = 1)
+    if (is.null(mk) || !nrow(mk)) return(out)
+    span <- max(as.numeric(diff(as.Date(xr))), 1)
+    # a band's vertical label needs about 14 px of width: on a phone most
+    # seasonal gaps are narrower, and their labels ran over the data. Those
+    # bands stay shaded and unlabelled (as do all bands when band_labels is
+    # FALSE, for a plot too short to hold one); the sampling view lists every gap.
+    w <- suppressWarnings(as.numeric(width))
+    px_per_day <- if (length(w) == 1L && is.finite(w)) max(w - 110, 60) / span else NA_real_
+    band_ink <- dcol("#9aa7b4")
+    line_col <- if (is_dark()) "rgba(220,230,240,0.55)" else "rgba(31,42,48,0.55)"
+    k <- 0L
+    for (i in seq_len(nrow(mk))) {
+      m <- mk[i, , drop = FALSE]
+      if (m$type == "band") {
+        out$shapes[[length(out$shapes) + 1L]] <- list(type = "rect", xref = "x", yref = "paper",
+          x0 = m$x0, x1 = m$x1, y0 = 0, y1 = 1, layer = "below",
+          fillcolor = "rgba(120,130,140,0.13)", line = list(width = 0))
+        # only a documented gap is named; a routine seasonal gap is shaded and
+        # the caption says once what the shading means
+        if (band_labels && !identical(m$label, "no sampling") &&
+            (is.na(px_per_day) || as.numeric(m$x1 - m$x0) * px_per_day >= 14))
+          out$annotations[[length(out$annotations) + 1L]] <- list(text = m$label, textangle = -90,
+            x = m$x0 + (m$x1 - m$x0) / 2, y = 0.5, xref = "x", yref = "paper", showarrow = FALSE,
+            hovertext = m$text, font = list(color = band_ink, size = 11, family = "Rubik"))
+      } else {
+        k <- k + 1L
+        right <- as.numeric(m$x0 - as.Date(xr[1])) / span > 0.6
+        out$shapes[[length(out$shapes) + 1L]] <- list(type = "line", xref = "x", yref = "paper",
+          x0 = m$x0, x1 = m$x0, y0 = 0, y1 = 1, layer = "below",
+          line = list(color = line_col, width = 1.2, dash = "dash"))
+        out$annotations[[length(out$annotations) + 1L]] <- list(text = m$label,
+          x = m$x0, y = if (k %% 2L == 1L) 0.995 else 0.915, xref = "x", yref = "paper",
+          xanchor = if (right) "right" else "left", yanchor = "top",
+          xshift = if (right) -3 else 3, showarrow = FALSE, hovertext = m$text,
+          bgcolor = if (is_dark()) "rgba(14,29,64,0.72)" else "rgba(255,255,255,0.80)",
+          font = list(color = muted_ink(), size = if (narrow) 10 else 11, family = "Rubik"))
+      }
+    }
+    # line labels sit in the top 8% (one) or 14% (two, staggered) of the plot:
+    # a y-axis this much taller than the data keeps them off the points
+    out$headroom <- if (k >= 2L) 1.2 else if (k == 1L) 1.1 else 1
+    out
+  }
+  # c(0, top) for a y-axis whose data peak at max(v), with marks_layout()'s
+  # headroom; NULL (autorange) when there are no line labels or no data
+  marks_range <- function(v, headroom) {
+    m <- suppressWarnings(max(v[is.finite(v)]))
+    if (headroom > 1 && is.finite(m) && m > 0) c(0, m * headroom) else NULL
+  }
+
+  # The loaded site's grid-size breaks (site_grid_breaks(): the site index's
+  # full-record columns, else measured from the loaded rows).
+  site_breaks <- reactive({
+    d <- rv$data; req(d)
+    tryCatch(site_grid_breaks(d), error = function(e) grid_design_breaks(NULL))
+  })
+
+  # the marks for one chart whose sampled months are `dates`
+  site_marks <- function(dates) {
+    d <- rv$data
+    if (is.null(d)) return(NULL)
+    tryCatch(sampling_marks(mode_chr(d$siteID), dates, breaks = site_breaks(),
+                            data_through = neon_data_through()),
+             error = function(e) NULL)
+  }
+
+  # ---- "How this site was sampled" (one view, reached from every effort chart)
+  sampling_how_modal <- function(d) {
+    code <- mode_chr(d$siteID)
+    ey <- effort_by_year(d)
+    nt <- sampling_notes_for(code, from = safe_date_min(d$date), to = safe_date_max(d$date),
+                             breaks = site_breaks())
+    th <- function(x, right = TRUE) tags$th(style = if (right) "text-align:right" else NULL, x)
+    td <- function(x) tags$td(style = "text-align:right", x)
+    rows <- lapply(seq_len(nrow(ey)), function(i) {
+      r <- ey[i, ]
+      tags$tr(class = if (r$thin) "smt-thin" else NULL,
+        style = if (r$thin) "opacity:.55" else NULL,
+        title = if (r$thin) paste0(r$year, ": ", r$thin_reason) else NULL,
+        tags$td(if (r$thin) paste0(r$year, "*") else as.character(r$year)),
+        td(r$months), td(r$grids), td(fmt_int(r$trap_nights)),
+        td(if (is.na(r$traps_per_night)) "–" else fmt_int(r$traps_per_night)))
+    })
+    note_items <- lapply(seq_len(nrow(nt)), function(i) {
+      n <- nt[i, ]
+      # no white space inside the brackets: "(NEON issue 17953)"
+      src <- if (!is.na(n$source_url) && nzchar(n$source_url))
+        tags$span(class = "text-muted", .noWS = "inside", " (",
+                  tags$a(href = n$source_url, target = "_blank", rel = "noopener",
+                         .noWS = "outside", n$source_label), ")")
+      else tags$span(class = "text-muted", paste0(" (", n$source_label, ")"))
+      tags$li(tags$b(sampling_note_when(n$start, n$end, n$kind)), " ", n$text, src)
+    })
+    modalDialog(
+      title = tagList(bs_icon("calendar3"), sprintf(" How %s was sampled", code)),
+      easyClose = TRUE, size = "m", footer = modalButton("Close"),
+      div(class = "rank-modal-sub",
+          "Trapping effort each year, measured from the NEON records loaded here."),
+      div(style = "overflow-x:auto",
+        tags$table(class = "table table-sm sampling-table", style = "font-size:.88rem",
+          tags$thead(tags$tr(th("Year", FALSE), th("Trapped months"), th("Grids"), th("Trap-nights"),
+                             th("Traps per grid-night"))),
+          tags$tbody(rows))),
+      if (any(ey$thin))
+        p(class = "text-muted", style = "font-size:.82rem; margin-top:-4px",
+          sprintf("* Below the effort floor (fewer than %d trapped months or under %d trap-nights): greyed here and left out of yearly trends.",
+                  EFFORT_FLOOR_MONTHS, as.integer(EFFORT_FLOOR_TN))),
+      if (length(note_items)) tagList(
+        tags$h6(style = "margin-top:12px", "Changes and gaps"),
+        tags$ul(style = "font-size:.88rem; padding-left:1.1rem", note_items)))
+  }
+  observeEvent(input$samplingHow, {
+    d <- rv$data; req(d)
+    showModal(sampling_how_modal(d))
+  })
+
   # A centered-message placeholder for plots that have nothing to show.
   note_plot <- function(msg, icon = "\U0001F50D") {
     plotly::plot_ly(type = "scatter", mode = "markers") %>%
@@ -780,19 +904,26 @@ server <- function(input, output, session) {
               round(100 * row$mean_p[1])) else ""
     yrs <- if (!is.na(row$year_min[1]) && !is.na(row$year_max[1]))
       sprintf("<div class='sp-years'>Sampled %d&ndash;%d</div>", row$year_min[1], row$year_max[1]) else ""
+    # the rate first (what the dot size shows), then the counts and the effort
+    has_tn <- "cpue" %in% names(row) && is.finite(row$cpue[1]) && is.finite(row$trap_nights[1])
+    rate <- if (has_tn)
+      sprintf("<div class='pm-pop-n'><b>%s</b> captures per 100 trap-nights</div>",
+              format(round(row$cpue[1], 1), nsmall = 1)) else ""
+    effort <- if (has_tn)
+      sprintf(" in <b>%s</b> trap-nights", format(round(row$trap_nights[1]), big.mark = ",")) else ""
     htmltools::HTML(sprintf(
       "<div class='pm-pop site-pop'>
          <div class='pm-pop-t'>%s %s <span class='sp-code'>(%s)</span></div>
-         <div class='pm-pop-s'>%s</div>
-         <div class='pm-pop-n'><b>%s</b> captures &middot; <b>%s</b> individuals &middot; <b>%s</b> species</div>
+         <div class='pm-pop-s'>%s</div>%s
+         <div class='pm-pop-n'><b>%s</b> captures%s &middot; <b>%s</b> individuals &middot; <b>%s</b> species</div>
          %s%s%s
          <div class='sp-actions'>
            <button type='button' class='sp-btn sp-go' data-smt-input='siteExplore' data-smt-value='%s' data-smt-loading='%s &middot; loading&hellip;'>Explore this site &rarr;</button>
            <button type='button' class='sp-btn sp-info' data-smt-input='siteInfo' data-smt-value='%s'>About this site</button>
          </div>
        </div>",
-      esc(row$emoji[1]), esc(row$name[1]), code, where,
-      format(row$captures[1], big.mark = ","), format(row$individuals[1], big.mark = ","),
+      esc(row$emoji[1]), esc(row$name[1]), code, where, rate,
+      format(row$captures[1], big.mark = ","), effort, format(row$individuals[1], big.mark = ","),
       esc(row$species[1]), sp_line, det_line, yrs, code, esc(row$name[1]), code))
   }
 
@@ -834,7 +965,19 @@ server <- function(input, output, session) {
           div(class = "si-row", "Sampled ", yrs)),
         div(class = "si-sec",
           div(class = "si-h", "What’s been caught"),
-          div(class = "si-stats",
+          # captures as a rate (the count and the effort on the line below), so
+          # two sites' cards compare catch, not how often each was trapped
+          if ("cpue" %in% names(row) && is.finite(row$cpue[1])) tagList(
+            div(class = "si-stats",
+              div(class = "si-stat",
+                div(class = "si-stat-n", format(round(row$cpue[1], 1), nsmall = 1)),
+                div(class = "si-stat-l", "captures per 100 trap-nights")),
+              stat(row$individuals[1], "individuals"),
+              stat(row$species[1], "species")),
+            div(class = "si-row", sprintf("%s captures in %s trap-nights, %s",
+              format(row$captures[1], big.mark = ","),
+              format(round(row$trap_nights[1]), big.mark = ","), yrs)))
+          else div(class = "si-stats",
             stat(row$captures[1], "captures"),
             stat(row$individuals[1], "individuals"),
             stat(row$species[1], "species")),
@@ -927,12 +1070,21 @@ server <- function(input, output, session) {
   n_sites_total <- if (!is.null(SEARCH_INDEX)) length(unique(SEARCH_INDEX$site)) else 0L
 
   # (a) FIND A SPECIES --------------------------------------------------------
+  # The search index's per-effort columns (scripts/build_search_index.R). An
+  # index built before they existed lacks them: the rate is then NA and the
+  # peak falls back to the old site-wide sum, so the tab still works.
+  search_rate <- function(r) if ("ind_per_1k_tn" %in% names(r)) r$ind_per_1k_tn else rep(NA_real_, nrow(r))
+  search_peak <- function(r) if ("mnka_per_grid" %in% names(r)) r$mnka_per_grid else r$mnka
+  search_tn <- function(r) if ("trap_nights" %in% names(r)) r$trap_nights else rep(NA_real_, nrow(r))
+
   search_taxon_rows <- reactive({
     sci <- input$searchTaxon
     if (is.null(SEARCH_INDEX) || is.null(sci) || sci == "") return(NULL)
     r <- SEARCH_INDEX[SEARCH_INDEX$scientificName == sci, , drop = FALSE]
     if (nrow(r) == 0) return(r)
-    r[order(-r$mnka, -r$individuals), , drop = FALSE]
+    # ranked by individuals per 1,000 trap-nights: a site trapped more often
+    # catches more of every species, so the raw count ranks effort
+    r[order(-search_rate(r), -search_peak(r), -r$individuals, na.last = TRUE), , drop = FALSE]
   })
 
   output$searchTaxonCaption <- renderUI({
@@ -950,15 +1102,16 @@ server <- function(input, output, session) {
       bsicons::bs_icon("geo-alt-fill"),
       HTML(sprintf(" <b>%s</b> trapped at <b>%d</b> of %d sites. ", htmltools::htmlEscape(sci), n, n_sites_total)),
       tags$span(class = "muted",
-        "The number is MNKA, a within-site index of how many were known alive at once, not a population and not a cross-site ranking."))
+        "Sites are sorted by individuals per 1,000 trap-nights over each site's record; peak MNKA per grid is the most known alive at once on an average trapped grid. Trap success also depends on habitat, so read the order loosely."))
   })
 
   output$searchTaxonTbl <- DT::renderDT({
     r <- search_taxon_rows()
     if (is.null(r) || nrow(r) == 0) {
       empty <- data.frame(Site = character(0), State = character(0),
-                          `Peak MNKA` = integer(0), Individuals = integer(0),
-                          Captures = integer(0), Years = character(0),
+                          `Individuals per 1,000 trap-nights` = numeric(0),
+                          `Peak MNKA per grid` = numeric(0), Individuals = integer(0),
+                          `Trap-nights` = numeric(0), Years = character(0),
                           ` ` = character(0), check.names = FALSE)
       return(DT::datatable(empty, escape = FALSE, rownames = FALSE,
                            options = list(dom = "t", language = list(emptyTable =
@@ -969,16 +1122,18 @@ server <- function(input, output, session) {
     df <- data.frame(
       Site        = htmltools::htmlEscape(sprintf("%s (%s)", r$name, r$site)),
       State       = ifelse(is.na(r$state), "–", r$state),
-      `Peak MNKA` = r$mnka,
+      `Individuals per 1,000 trap-nights` = round(search_rate(r), 1),
+      `Peak MNKA per grid` = round(search_peak(r), 1),
       Individuals = r$individuals,
-      Captures    = r$captures,
+      `Trap-nights` = round(search_tn(r)),
       Years       = yrs,
       ` `         = vapply(r$site, search_go_btn, character(1)),
       check.names = FALSE, stringsAsFactors = FALSE)
     DT::datatable(df, escape = FALSE, rownames = FALSE, selection = "none",
       options = list(pageLength = 15, dom = "tip", scrollX = TRUE,
                      order = list(list(2, "desc")),
-                     columnDefs = list(list(orderable = FALSE, targets = 6))))
+                     columnDefs = list(list(orderable = FALSE, targets = 7)))) %>%
+      DT::formatRound(c("Trap-nights", "Individuals"), digits = 0, mark = ",")
   })
 
   # (b) FIND SITES (threshold query) -----------------------------------------
@@ -988,11 +1143,14 @@ server <- function(input, output, session) {
     kind <- input$threshKind %||% "widespread"
     if (kind == "widespread") {
       N <- as.integer(input$threshN %||% 5)
-      tab <- SEARCH_INDEX %>% dplyr::group_by(.data$scientificName, .data$emoji,
-                                              .data$group_label, .data$nickname) %>%
+      si <- SEARCH_INDEX
+      si$peak_grid <- search_peak(si)
+      tab <- si %>% dplyr::group_by(.data$scientificName, .data$emoji,
+                                    .data$group_label, .data$nickname) %>%
         dplyr::summarise(sites = dplyr::n(),
                          individuals = sum(.data$individuals),
-                         peak_mnka = max(.data$mnka), .groups = "drop") %>%
+                         # peak per trapped grid at the species' best site
+                         peak_mnka = max(.data$peak_grid), .groups = "drop") %>%
         dplyr::filter(.data$sites > N) %>%
         dplyr::arrange(dplyr::desc(.data$sites), dplyr::desc(.data$individuals))
       list(kind = "widespread", N = N, data = tab)
@@ -1044,7 +1202,7 @@ server <- function(input, output, session) {
         Group       = htmltools::htmlEscape(d$group_label),
         Sites       = d$sites,
         Individuals = d$individuals,
-        `Peak MNKA` = d$peak_mnka,
+        `Peak MNKA per grid` = round(d$peak_mnka, 1),
         check.names = FALSE, stringsAsFactors = FALSE)
       DT::datatable(df, escape = FALSE, rownames = FALSE, selection = "none",
         options = list(pageLength = 15, dom = "tip", scrollX = TRUE, order = list(list(2, "desc"))))
@@ -1254,30 +1412,44 @@ server <- function(input, output, session) {
   observeEvent(input$surpriseFromDossier, surprise_pick())
 
   # radius helper: 6–24 px on a log scale, self-consistent within whichever set
+  # (a site with no rate gets the smallest dot)
   picker_radius <- function(v) {
-    lc <- log1p(pmax(v, 0))
+    lc <- log1p(pmax(ifelse(is.finite(v), v, 0), 0))
     6 + 18 * (lc - min(lc)) / (max(lc) - min(lc) + 1e-9)
   }
+  # What the dots are sized by: captures per 100 trap-nights by site, and a
+  # species' individuals per 1,000 trap-nights by species (data/site_index.rds
+  # and data/species_ranges.rds). An index built before those columns existed
+  # falls back to the raw counts.
+  site_dot_value <- function(idx) if ("cpue" %in% names(idx)) idx$cpue else idx$captures
+  range_dot_value <- function(r) if ("ind_per_1k_tn" %in% names(r)) r$ind_per_1k_tn else r$individuals
+  fmt_rate <- function(x) vapply(x, function(v)
+    if (is.finite(v)) format(round(v, 1), nsmall = 1, big.mark = ",") else "–", character(1))
   picker_label_opts <- leaflet::labelOptions(direction = "auto", opacity = 0.97,
     style = list("border-color" = "rgba(12,35,75,.25)", "border-radius" = "8px",
                  "box-shadow" = "0 6px 22px rgba(12,35,75,.18)", "padding" = "8px 10px"))
 
-  # add the all-sites markers (by-site mode): size = captures, color = family
+  # add the all-sites markers (by-site mode): size = captures per 100
+  # trap-nights, color = family
   add_site_markers <- function(map) {
     idx <- SITE_INDEX
-    # hover label = a quick name-tag only; the CLICK opens the choice popup
+    rate_line <- if ("cpue" %in% names(idx))
+      sprintf("<div class='pm-pop-n'><b>%s</b> captures per 100 trap-nights</div>", fmt_rate(idx$cpue))
+      else rep("", nrow(idx))
+    # hover label = a quick name-tag and the rate; the CLICK opens the choice popup
     labs <- lapply(seq_len(nrow(idx)), function(i) htmltools::HTML(sprintf(
       "<div class='pm-pop'><div class='pm-pop-t'>%s %s</div>
-       <div class='pm-pop-s'>%s · %s</div>
+       <div class='pm-pop-s'>%s · %s</div>%s
        <div class='pm-pop-hint'>Tap for site options</div></div>",
-      htmltools::htmlEscape(idx$emoji[i]), htmltools::htmlEscape(idx$site[i]), htmltools::htmlEscape(idx$name[i]), htmltools::htmlEscape(idx$state[i]))))
+      htmltools::htmlEscape(idx$emoji[i]), htmltools::htmlEscape(idx$site[i]), htmltools::htmlEscape(idx$name[i]), htmltools::htmlEscape(idx$state[i]),
+      rate_line[i])))
     # Bind the choice popup to each marker so a CLICK opens it client-side — no
     # leafletProxy round-trip (which fails once the picker map has been hidden and
     # re-shown via "change site"). This is what makes site selection work again.
     pops <- vapply(seq_len(nrow(idx)),
       function(i) as.character(site_popup_html(idx[i, , drop = FALSE])), character(1))
     map <- leaflet::addCircleMarkers(map, data = idx, lng = ~lng, lat = ~lat, layerId = ~site,
-      radius = picker_radius(idx$captures), stroke = TRUE, color = "#ffffff", weight = 1.5,
+      radius = picker_radius(site_dot_value(idx)), stroke = TRUE, color = "#ffffff", weight = 1.5,
       opacity = 1, fillColor = ~group_color, fillOpacity = 0.85, label = labs,
       popup = pops, popupOptions = leaflet::popupOptions(maxWidth = 300, minWidth = 230,
         autoPan = TRUE, autoPanPadding = c(40, 55), keepInView = FALSE,
@@ -1285,7 +1457,8 @@ server <- function(input, output, session) {
       labelOptions = picker_label_opts, options = leaflet::markerOptions(riseOnHover = TRUE))
     # Family is also encoded by the dominant-family EMOJI sitting on each dot, so
     # the picker is readable without relying on a 6-hue fill (colour-vision-safe).
-    picker_emoji_markers(map, idx)
+    picker_emoji_markers(map, data.frame(lng = idx$lng, lat = idx$lat, emoji = idx$emoji,
+                                         size = site_dot_value(idx), stringsAsFactors = FALSE))
   }
 
   # Render the dominant-family emoji as a permanent, non-interactive label centred
@@ -1294,7 +1467,7 @@ server <- function(input, output, session) {
   # skipped so the glyph never overflows a small marker.
   picker_emoji_markers <- function(map, df) {
     df <- df[!is.na(df$emoji) & nzchar(df$emoji) &
-             picker_radius(df$captures) >= 9, , drop = FALSE]
+             picker_radius(df$size) >= 9, , drop = FALSE]
     if (!nrow(df)) return(map)
     leaflet::addLabelOnlyMarkers(map, data = df, lng = ~lng, lat = ~lat,
       label = ~emoji,
@@ -1305,19 +1478,25 @@ server <- function(input, output, session) {
       options = leaflet::markerOptions(interactive = FALSE, keyboard = FALSE))
   }
 
-  # add one species' range markers (by-species mode): size = that species' local
-  # abundance, all one family color; clicking a site still loads it
+  # add one species' range markers (by-species mode): size = that species'
+  # individuals per 1,000 trap-nights at the site, all one family color;
+  # clicking a site still loads it
   add_species_markers <- function(map, species) {
     r <- SPECIES_RANGES[SPECIES_RANGES$scientificName == species, , drop = FALSE]
     if (nrow(r) == 0) return(map)
     col <- r$group_color[1]
+    has_rate <- "ind_per_1k_tn" %in% names(r)
     labs <- lapply(seq_len(nrow(r)), function(i) htmltools::HTML(sprintf(
       "<div class='pm-pop'><div class='pm-pop-t'>%s %s</div>
-       <div class='pm-pop-s'>%s, %s</div>
-       <div class='pm-pop-n'><b>%s</b> individuals · <b>%s</b> captures here</div>
+       <div class='pm-pop-s'>%s, %s</div>%s
+       <div class='pm-pop-n'><b>%s</b> individuals · <b>%s</b> captures here%s</div>
        <div class='pm-pop-hint'>Tap for site options</div></div>",
       htmltools::htmlEscape(r$emoji[i]), htmltools::htmlEscape(r$site[i]), htmltools::htmlEscape(r$name[i]), htmltools::htmlEscape(r$state[i]),
-      format(r$individuals[i], big.mark = ","), format(r$captures[i], big.mark = ","))))
+      if (has_rate) sprintf("<div class='pm-pop-n'><b>%s</b> individuals per 1,000 trap-nights</div>",
+                            fmt_rate(r$ind_per_1k_tn[i])) else "",
+      format(r$individuals[i], big.mark = ","), format(r$captures[i], big.mark = ","),
+      if (has_rate && is.finite(r$trap_nights[i]))
+        sprintf(" in <b>%s</b> trap-nights", format(round(r$trap_nights[i]), big.mark = ",")) else "")))
     # native popups (built from the full SITE_INDEX row) so a click opens the
     # choice card client-side — same robustness as the by-site markers
     pops <- vapply(seq_len(nrow(r)), function(i) {
@@ -1325,15 +1504,15 @@ server <- function(input, output, session) {
       if (is.null(srow) || !nrow(srow)) "" else as.character(site_popup_html(srow))
     }, character(1))
     map <- leaflet::addCircleMarkers(map, data = r, lng = ~lng, lat = ~lat, layerId = ~site,
-      radius = picker_radius(r$individuals), stroke = TRUE, color = "#ffffff", weight = 1.5,
+      radius = picker_radius(range_dot_value(r)), stroke = TRUE, color = "#ffffff", weight = 1.5,
       opacity = 1, fillColor = col, fillOpacity = 0.85, label = labs,
       popup = pops, popupOptions = leaflet::popupOptions(maxWidth = 300, minWidth = 230,
         autoPan = TRUE, autoPanPadding = c(40, 55), keepInView = FALSE,
         closeButton = TRUE, closeOnClick = FALSE, className = "pm-pop-card"),
       labelOptions = picker_label_opts, options = leaflet::markerOptions(riseOnHover = TRUE))
-    # same emoji-on-dot treatment as the by-site map (sized by `individuals` here)
+    # same emoji-on-dot treatment as the by-site map (sized by the same rate)
     picker_emoji_markers(map, data.frame(lng = r$lng, lat = r$lat, emoji = r$emoji,
-                                         captures = r$individuals, stringsAsFactors = FALSE))
+                                         size = range_dot_value(r), stringsAsFactors = FALSE))
   }
 
   # base map drawn once (tiles + view + initial by-site markers)
@@ -1377,18 +1556,27 @@ server <- function(input, output, session) {
     if (is.null(sp) || !nzchar(sp) || is.null(SPECIES_RANGES)) return(NULL)
     r <- SPECIES_RANGES[SPECIES_RANGES$scientificName == sp, , drop = FALSE]
     if (nrow(r) == 0) return(NULL)
-    r <- r[order(-r$individuals), ]
+    has_rate <- "ind_per_1k_tn" %in% names(r) && any(is.finite(r$ind_per_1k_tn))
+    # the top site by individuals per 1,000 trap-nights, not by the raw count
+    # (a site trapped more often catches more of everything)
+    r <- if (has_rate) r[order(-r$ind_per_1k_tn, -r$individuals, na.last = TRUE), ]
+         else r[order(-r$individuals), ]
     n_sites_total <- if (!is.null(SITE_INDEX)) nrow(SITE_INDEX) else nrow(r)
     nick <- r$nickname[1]
+    top <- if (has_rate)
+      sprintf("highest rate at <b>%s</b> (%s, %s): <b>%s</b> individuals per 1,000 trap-nights · dot size shows that rate",
+              htmltools::htmlEscape(r$site[1]), htmltools::htmlEscape(r$name[1]), htmltools::htmlEscape(r$state[1]),
+              fmt_rate(r$ind_per_1k_tn[1]))
+      else sprintf("most abundant at <b>%s</b> (%s, %s)",
+                   htmltools::htmlEscape(r$site[1]), htmltools::htmlEscape(r$name[1]), htmltools::htmlEscape(r$state[1]))
     div(class = "range-summary", style = sprintf("--rc:%s", r$group_color[1]),
       span(class = "rs-emoji", r$emoji[1]),
       div(class = "rs-body",
         div(class = "rs-name", em(sp),
             if (!is.na(nick)) span(class = "rs-nick", paste0(" · ", nick))),
         div(class = "rs-stats",
-          HTML(sprintf("found at <b>%d</b> of %d sites · <b>%s</b> individuals · most abundant at <b>%s</b> (%s, %s)",
-            nrow(r), n_sites_total, format(sum(r$individuals), big.mark = ","),
-            r$site[1], r$name[1], r$state[1])))))
+          HTML(sprintf("found at <b>%d</b> of %d sites · <b>%s</b> individuals · %s",
+            nrow(r), n_sites_total, format(sum(r$individuals), big.mark = ","), top)))))
   })
 
   # ---- compare two sites (modal) -----------------------------------------
@@ -1453,13 +1641,21 @@ server <- function(input, output, session) {
     # estimable grids. The p̂ spread (HARV ~0.45 temperate vs JORN ~0.66 desert,
     # about 1.5x; docs/audit-fixes/2026-10-18-closed-capture-before-after.md) is what makes a raw cross-site count a detection statement,
     # not a density one — so we surface it AND gate the winner-highlight on it.
-    cc <- tryCatch(closed_capture_series(d), error = function(e) NULL)
-    nhat_pm <- if (!is.null(cc) && !is.null(cc$series) && nrow(cc$series) > 0)
-                 round(mean(cc$series$N, na.rm = TRUE)) else NA_real_
+    gb <- tryCatch(site_grid_breaks(d), error = function(e) grid_design_breaks(NULL))
+    cc <- tryCatch(closed_capture_series(d, grid_breaks = gb$date), error = function(e) NULL)
+    # Mean N-hat per grid-month over ONE grid design: months from the site's
+    # last grid-size break on (SRER: from May 2017, 49-trap grids). Per-grid
+    # N-hat on a 100-trap and a 49-trap grid are not comparable.
+    nhat_from <- if (nrow(gb)) max(gb$date) else as.Date(NA)
+    nhat_pm <- mean_nhat_one_design(cc, nhat_from)
+    # exact trap-nights for the rates (cs$trap_nights is rounded for display)
+    tn <- sum(d$trap_effort, na.rm = TRUE)
     res <- list(site = site, label = site_label(site), cs = cs, hn = hn, sp = sp, sp_counts = sp_counts,
                 p_hat = if (!is.null(cc)) cc$mean_p else NA_real_,
                 detect = if (!is.null(cc)) cc$mean_detect else NA_real_,
-                nhat_pm = nhat_pm,
+                nhat_pm = nhat_pm, nhat_from = nhat_from,
+                cpue = if (tn > 0) 100 * cs$total_captures / tn else NA_real_,
+                ind_rate = if (tn > 0) 1000 * cs$individuals / tn else NA_real_,
                 years = if (all(is.finite(yrs))) yrs else c(NA, NA))
     cmp_cache[[site]] <- res
     res
@@ -1502,7 +1698,8 @@ server <- function(input, output, session) {
     # rows (raw counts) drop the highlight when detection differs materially, and
     # carry a clickable ⓘ that opens the detection-vs-abundance explainer modal.
     row <- function(lab, va, vb, fmt = function(x) format(x, big.mark = ","),
-                    higher = TRUE, tip = NULL, gate = FALSE, highlight = TRUE) {
+                    higher = TRUE, tip = NULL, gate = FALSE, highlight = TRUE,
+                    sub_a = NULL, sub_b = NULL) {
       suppress <- gate && det_mismatch
       hl <- if (!highlight || suppress || is.na(va) || is.na(vb) || va == vb) c("", "")
             else if ((va > vb) == higher) c("cmp-win", "") else c("", "cmp-win")
@@ -1513,12 +1710,16 @@ server <- function(input, output, session) {
                   title = "Reflects detection as well as abundance. Why isn't this a winner?",
                   bs_icon("info-circle"))
       else if (!is.null(tip)) info_pop(lab, p(tip))
+      # a small muted line under a value (e.g. the months an average covers)
+      sub <- function(x) if (!is.null(x)) div(class = "cmp-head-sub", x)
       tags$tr(
         tags$td(class = "cmp-lab", lab, afford),
-        tags$td(class = paste("cmp-val", hl[1]), fmt(va)),
-        tags$td(class = paste("cmp-val", hl[2]), fmt(vb)))
+        tags$td(class = paste("cmp-val", hl[1]), fmt(va), sub(sub_a)),
+        tags$td(class = paste("cmp-val", hl[2]), fmt(vb), sub(sub_b)))
     }
     pfmt <- function(x) if (is.na(x)) "–" else format(round(x, 2), nsmall = 2)
+    rfmt <- function(x) if (is.na(x)) "–" else format(round(x, 1), nsmall = 1, big.mark = ",")
+    from_lab <- function(p) if (!is.na(p$nhat_from)) paste("from", format(p$nhat_from, "%b %Y"))
     sp_list <- function(p) tags$div(class = "cmp-splist",
       lapply(seq_len(nrow(p$sp)), function(i)
         tags$div(class = "cmp-sp", span(p$sp$emoji[i]), em(p$sp$scientificName[i]),
@@ -1532,6 +1733,11 @@ server <- function(input, output, session) {
         tags$tbody(
           row("Captures", pa$cs$total_captures, pb$cs$total_captures, gate = TRUE),
           row("Individuals", pa$cs$individuals, pb$cs$individuals, gate = TRUE),
+          # the counts per unit effort: each site's whole bundled record
+          row("Captures per 100 trap-nights", pa$cpue, pb$cpue, fmt = rfmt, gate = TRUE,
+              tip = "Captures divided by trap-nights over each site's bundled record, times 100. Detection differs by habitat, so read it with the p̂ row below."),
+          row("Individuals per 1,000 trap-nights", pa$ind_rate, pb$ind_rate, fmt = rfmt, gate = TRUE,
+              tip = "Distinct ear-tagged animals divided by trap-nights over each site's bundled record, times 1,000. Detection differs by habitat, so read it with the p̂ row below."),
           row("Species (richness)", pa$cs$species, pb$cs$species, highlight = !size_mismatch,
               tip = if (size_mismatch) "Raw richness rises with the number of animals caught. One site has 2x or more the individuals, so compare the rarefied row below."),
           row(sprintf("Rarefied richness at n = %s", format(n_rare, big.mark = ",")), ra, rb,
@@ -1551,14 +1757,15 @@ server <- function(input, output, session) {
           row("Detection p̂ (per night)", pa$p_hat, pb$p_hat, fmt = pfmt,
               tip = "Mean per-night capture probability from the closed-capture (Schnabel/Chapman) estimates. Deserts run high (~0.6+); closed-canopy temperate sites run low, so a raw count undercounts temperate sites worse."),
           row("Mean N̂ per grid-month", pa$nhat_pm, pb$nhat_pm, fmt = function(x) if (is.na(x)) "–" else format(x, big.mark = ","),
-              tip = "Mean detection-corrected abundance per estimable grid per month, averaged over months with an estimable (multi-night) bout. Animals per grid, not a density, but a fairer cross-biome read than raw captures."))),
+              sub_a = from_lab(pa), sub_b = from_lab(pb),
+              tip = "Mean detection-corrected abundance per estimable grid per month, averaged over months with an estimable (multi-night) bout, on one grid design: a site whose grid size changed counts from the change (SRER from May 2017, when its grids went from 100 traps to 49). Animals per grid, not a density, but a fairer cross-biome read than raw captures."))),
       div(class = "compare-species",
         div(class = "cmp-col", div(class = "cmp-col-h", "Top species · ", pa$site), sp_list(pa)),
         div(class = "cmp-col", div(class = "cmp-col-h", "Top species · ", pb$site), sp_list(pb))),
       div(class = "compare-foot", bs_icon("info-circle"),
         paste0(" The higher value is highlighted on each row except recapture rate (never)",
           if (size_mismatch) ", raw richness (one site has 2x or more the individuals, so the rarefied row is the comparison)",
-          if (det_mismatch) ", and captures, individuals and trap-nights (detection differs between these sites)",
+          if (det_mismatch) ", and captures, individuals, their rates per trap-night and trap-nights (detection differs between these sites)",
           ". Diversity uses Hill numbers over distinct individuals; raw richness is the species count."),
         if (det_mismatch) tagList(" These two sites' detection differs",
           tags$a(href = "#", class = "cmp-why",
@@ -1582,7 +1789,7 @@ server <- function(input, output, session) {
         tags$b("~83%"), " of the animals present per bout (mean per-night p̂ ≈ 0.45), while open deserts (e.g. JORN) catch about ",
         tags$b("~96%"), " (mean p̂ ≈ 0.66), so per-night detection runs roughly 1.5x higher in the desert. These are MNKA over N-hat for ear-tagged animals; Schnabel assumes equal catchability, so trap-happy desert sites read high, and untagged captures are counted as fully detected. An uncorrected count undercounts temperate sites more than deserts."),
       tags$p("That's why the green winner-highlight is ", tags$b("suppressed"),
-        " on captures / individuals / trap-nights when these two sites' detection differs materially: “more captures” there would be a trapability statement, not an abundance one."),
+        " on captures, individuals, their rates per trap-night and trap-nights when these two sites' detection differs materially: “more captures” there would be a trapability statement, not an abundance one."),
       tags$p(class = "rank-modal-insight", style = "margin-top:10px",
         bs_icon("lightbulb"), " For an apples-to-apples cross-biome read, use the ",
         tags$b("Detection p̂"), " and ", tags$b("Mean N̂ per grid-month"),
@@ -3048,36 +3255,42 @@ server <- function(input, output, session) {
   output$plotTrend <- renderPlotly({
     d <- rv$data; req(d)
     sel <- input$plotTrendPlot %||% "all"
-    ds <- d %>% dplyr::filter(!is.na(.data$tagID), !is.na(.data$scientificName), !is.na(.data$ym))
-    if (!identical(sel, "all") && nzchar(sel)) ds <- ds[ds$plotID %in% sel, , drop = FALSE]
-    if (nrow(ds) == 0) return(note_plot("No dated captures to chart for this plot", "\U0001F4C8"))
-    # ONE panel: captures by species per month, summed across the chosen scope —
-    # all plots (the site total) by default, or a single plot from the picker.
-    # Replaces the old 8-panel small-multiples (one mini-chart per plot + a 25-line
-    # legend) — same data, far less clutter; the dropdown drills into a plot.
-    ds <- ds %>% dplyr::group_by(.data$scientificName, .data$ym) %>%
-      dplyr::summarise(count = dplyr::n(), .groups = "drop")
-    ds$date <- as.Date(paste0(ds$ym, "-01"))
-    # keep species with a meaningful number of captures so the legend stays readable
-    keep_sp <- ds %>% dplyr::group_by(.data$scientificName) %>%
-      dplyr::summarise(tot = sum(.data$count), .groups = "drop") %>%
-      dplyr::filter(.data$tot >= 5) %>% dplyr::pull(.data$scientificName)
-    if (length(keep_sp) == 0) keep_sp <- unique(ds$scientificName)
-    ds <- ds[ds$scientificName %in% keep_sp, ]
+    one_plot <- !identical(sel, "all") && nzchar(sel)
+    ds <- species_cpue_series(d, plot = if (one_plot) sel else NULL)
+    if (is.null(ds) || nrow(ds) == 0) return(note_plot("No dated captures to chart for this plot", "\U0001F4C8"))
+    # ONE panel: captures per 100 trap-nights by species per month across the
+    # chosen scope, all plots (the site total) by default, or a single plot from
+    # the picker. Effort is every trap set in the scope that month
+    # (species_cpue_series, R/helpers.R), so a month with more traps or more
+    # grids does not read as more animals.
     pal <- species_pal()                 # mode-aware; recolors on light/dark toggle
-    scope_lbl <- if (identical(sel, "all") || !nzchar(sel)) "all plots \U00B7 site total"
-                 else paste0("plot ", sel)
+    scope_lbl <- if (!one_plot) "all plots \U00B7 site total" else paste0("plot ", sel)
+    max_tn <- max(ds$trap_nights, na.rm = TRUE)
     p <- plot_ly()
     for (s in sort(unique(ds$scientificName))) {
-      sd <- ds[ds$scientificName == s, ]
-      p <- p %>% add_trace(data = sd, x = ~date, y = ~count, type = "scatter",
+      sd <- insert_gap_breaks(ds[ds$scientificName == s, , drop = FALSE], max_gap_months = 2L,
+                              group = NULL, value_cols = c("cpue", "captures", "trap_nights"))
+      sd$scientificName <- s
+      p <- p %>% add_trace(data = sd, x = ~date, y = ~cpue, type = "scatter",
         mode = "lines+markers", name = s,
-        marker = list(size = 6, color = pal[[s]]), line = list(width = 2, color = pal[[s]]),
-        hovertemplate = paste0("<b>", s, "</b><br>%{x|%b %Y}: %{y} captures<extra></extra>"))
+        # marker size tracks trap-nights, as on the MNKA chart: a thinly trapped
+        # month reads as a smaller point
+        marker = list(size = 4 + 6 * (sd$trap_nights / max_tn), color = pal[[s]]),
+        line = list(width = 2, color = pal[[s]]),
+        text = ifelse(is.na(sd$captures), "",
+                      sprintf("%s capture%s in %s trap-nights", fmt_int(sd$captures),
+                              ifelse(sd$captures == 1, "", "s"), fmt_int(sd$trap_nights))),
+        hovertemplate = paste0("<b>", s, "</b><br>%{x|%b %Y}: %{y:.1f} per 100 trap-nights",
+                               "<br>%{text}<extra></extra>"))
     }
-    # Both captions go through layout(annotations=...) (REPLACES wholesale), NOT
-    # add_annotations()/ctx_anno() (which APPEND and so stack a fresh copy on every
-    # filter re-render of this same plotly div — the documented accumulation trap).
+    # Captions and mark labels go through layout(annotations=...) (REPLACES
+    # wholesale), NOT add_annotations()/ctx_anno() (which APPEND and so stack a
+    # fresh copy on every filter re-render of this same plotly div: the
+    # documented accumulation trap).
+    narrow <- isTRUE(session$clientData$output_plotTrend_width < 500)
+    # on a phone the species legend leaves the plot too short for a band label
+    mk <- marks_layout(site_marks(ds$date), range(ds$date), narrow,
+                       session$clientData$output_plotTrend_width, band_labels = !narrow)
     cap_col <- if (is_dark()) "#9fb0c4" else "#6b7a89"
     anns <- list(list(text = scope_lbl, x = 0, y = 1.03, xref = "paper", yref = "paper",
       xanchor = "left", yanchor = "bottom", showarrow = FALSE,
@@ -3086,10 +3299,14 @@ server <- function(input, output, session) {
       anns[[length(anns) + 1L]] <- list(text = rv$ctx, x = 1, y = 1.03, xref = "paper", yref = "paper",
         xanchor = "right", yanchor = "bottom", showarrow = FALSE,
         font = list(color = cap_col, size = 11, family = "Rubik"))
+    ya <- list(title = if (narrow) "captures / 100 trap-nights" else "captures per 100 trap-nights",
+               rangemode = "tozero")
+    ya$range <- marks_range(ds$cpue, mk$headroom)
     plotly_theme(p) %>% plotly::layout(
       xaxis = list(title = ""),
-      yaxis = list(title = "captures", rangemode = "tozero"),
-      annotations = anns) %>%
+      yaxis = ya,
+      shapes = mk$shapes,
+      annotations = c(anns, mk$annotations)) %>%
       plotly::config(displayModeBar = FALSE)
   })
 
@@ -3367,31 +3584,30 @@ server <- function(input, output, session) {
       mode = "lines", name = "site total, per 100 trap-nights",
       line = list(color = "rgba(31,42,48,0.55)", width = 2, dash = "dot"),
       hovertemplate = "%{x|%b %Y}<br>%{y} captures per 100 trap-nights<extra></extra>")
-    # Shaded "no sampling" bands behind long pauses (>~4 months between sampled
-    # months, e.g. the COVID-2020 hiatus): the lines already break there, and a
-    # labelled band names the gap.
-    sdates <- sort(unique(mn$date))
-    gi <- if (length(sdates) > 1) which(as.numeric(diff(sdates)) > 124) else integer(0)
-    bands <- lapply(gi, function(k) list(type = "rect", xref = "x", yref = "paper",
-      x0 = sdates[k], x1 = sdates[k + 1], y0 = 0, y1 = 1, layer = "below",
-      fillcolor = "rgba(120,130,140,0.13)", line = list(width = 0)))
-    # WCAG 1.4.3: this is the ONLY on-chart label naming a data gap — it must be
-    # legible, not a whisper. dcol() keeps the dark-mode grey but swaps to a
-    # ~4.9:1 slate on the light panel; nudged 10->11px as the sole affordance.
-    # Set vertically: side by side, horizontal labels ran into each other wherever
-    # two gaps sat close (SRER 2021 and 2024 on desktop, every gap on a phone).
-    band_lbls <- lapply(gi, function(k) list(text = "no sampling", textangle = -90,
-      x = sdates[k] + (sdates[k + 1] - sdates[k]) / 2, y = 0.5, xref = "x", yref = "paper",
-      showarrow = FALSE, font = list(color = dcol("#9aa7b4"), size = 11, family = "Rubik")))
+    # Shaded bands behind long pauses (>~4 months between sampled months, e.g.
+    # the COVID-2020 hiatus): the lines already break there, and a labelled band
+    # names the gap, with NEON's reason where one is documented. Dashed lines mark
+    # design changes (SRER's 100 -> 49 trap grids in May 2017). All from
+    # sampling_marks() (R/sampling_notes.R). Band labels are set vertically: side
+    # by side, horizontal labels ran into each other wherever two gaps sat close
+    # (SRER 2021 and 2024 on desktop, every gap on a phone). dcol() keeps the
+    # dark-mode grey but swaps to a ~4.9:1 slate on the light panel (WCAG 1.4.3).
     # phone width: the one-line note ran past the right axis, so it wraps short
     narrow <- isTRUE(session$clientData$output_mnkaPlot_width < 500)
+    mk <- marks_layout(site_marks(mn$date), range(mn$date, na.rm = TRUE), narrow,
+                       session$clientData$output_mnkaPlot_width)
+    bands <- mk$shapes; band_lbls <- mk$annotations
+    ya1 <- list(title = "MNKA (individuals known alive)", color = acc(), rangemode = "tozero")
+    ya1$range <- marks_range(mn$mnka, mk$headroom)
+    # #7a8896 was 3.63:1 on white (secondary-axis title/spike/legend note) — under
+    # the text gate; muted_ink() clears 4.5:1 on white AND stays legible on navy.
+    ya2 <- list(title = if (narrow) "captures / 100 trap-nights" else "captures per 100 trap-nights (site total)",
+                color = muted_ink(),
+                overlaying = "y", side = "right", gridcolor = "rgba(0,0,0,0)", rangemode = "tozero")
+    ya2$range <- marks_range(site$cpue, mk$headroom)
     p <- plotly_theme(p) %>% plotly::layout(
-      yaxis  = list(title = "MNKA (individuals known alive)", color = acc(), rangemode = "tozero"),
-      # #7a8896 was 3.63:1 on white (secondary-axis title/spike/legend note) — under
-      # the text gate; muted_ink() clears 4.5:1 on white AND stays legible on navy.
-      yaxis2 = list(title = if (narrow) "captures / 100 trap-nights" else "captures per 100 trap-nights (site total)",
-                    color = muted_ink(),
-                    overlaying = "y", side = "right", gridcolor = "rgba(0,0,0,0)", rangemode = "tozero"),
+      yaxis  = ya1,
+      yaxis2 = ya2,
       xaxis  = list(title = "", showspikes = TRUE, spikemode = "across",
                     spikethickness = 1, spikecolor = "#7a8896", spikedash = "dot"),
       hovermode = "x", margin = list(t = 44), shapes = bands,
@@ -3429,7 +3645,7 @@ server <- function(input, output, session) {
       add_trace(x = cv$bouts, y = cv$richness, type = "scatter", mode = "lines+markers",
         name = "species found", line = list(color = acc(), width = 3),
         marker = list(size = 6, color = acc()),
-        hovertemplate = "after %{x} bouts<br>%{y:.1f} species<extra></extra>") %>%
+        hovertemplate = "after %{x} trapped months<br>%{y:.1f} species<extra></extra>") %>%
       # Chao1 CI band — capped at `cap` for display, now NAMED in the legend
       add_trace(x = c(range(cv$bouts), rev(range(cv$bouts))),
         y = c(cap, cap, sa$chao_lo, sa$chao_lo),
@@ -3448,7 +3664,7 @@ server <- function(input, output, session) {
     # caveat is in the info popover, so the subtitle stays short enough never to clip.
     anno_txt <- sprintf("observed %d species", sa$sobs)
     plotly_theme(p) %>% plotly::layout(
-      xaxis = list(title = "trapping bouts (sampling order, resampled)"),
+      xaxis = list(title = "trapped months"),
       yaxis = list(title = "cumulative species", range = c(0, cap + 1), rangemode = "tozero"),
       margin = list(l = 50, r = 30, t = 84, b = 40),
       annotations = list(list(text = anno_txt,
@@ -3461,7 +3677,9 @@ server <- function(input, output, session) {
   detect_cc <- reactive({
     d <- rv$data; req(d)
     bouts <- bout_closed_capture(d)
-    closed_capture_series(d, bouts)
+    # the site's grid-size breaks come from the full record, so a short window
+    # still breaks the line where the grid changed
+    closed_capture_series(d, bouts, grid_breaks = site_breaks()$date)
   })
 
   output$detectHead <- renderUI({
@@ -3550,8 +3768,9 @@ server <- function(input, output, session) {
     s$split <- sprintf("%.1f tagged + %.1f untagged counted once · p̂ %d%%",
                        s$N_marked, s$unmarked, as.integer(s$p_pct))
     # Break the lines where nights per bout change (e.g. NEON's move to fewer
-    # nights per bout; a change in grid count is not a break): an NA
-    # row just before each break month stops plotly connecting across it.
+    # nights per bout) or the grid size changes (SRER, May 2017); a change in
+    # grid count is not a break. An NA row just before each break month stops
+    # plotly connecting across it.
     if (any(s$design_break)) {
       gaps <- s[s$design_break, , drop = FALSE]
       gaps$date <- gaps$date - 1
@@ -3559,11 +3778,29 @@ server <- function(input, output, session) {
       s <- rbind(s, gaps)
       s <- s[order(s$date, !is.na(s$N)), , drop = FALSE]
     }
+    # ... and across more than two months without an estimable month (seasonal
+    # pauses, 2020), so the line never bridges a gap
+    est <- s[!is.na(s$N), , drop = FALSE]
+    mi <- as.integer(format(est$date, "%Y")) * 12L + as.integer(format(est$date, "%m"))
+    jump <- which(diff(mi) > 2L)
+    if (length(jump)) {
+      gp <- est[jump, , drop = FALSE]
+      gp$date <- gp$date + 1
+      gp[, c("N", "lo", "hi", "mnka", "p_pct", "split")] <- NA
+      s <- rbind(s, gp)
+      s <- s[order(s$date, !is.na(s$N)), , drop = FALSE]
+    }
     # a month isolated between two breaks has no neighbour to draw its band to;
     # give it an error bar so its interval stays visible
     seg <- cumsum(is.na(s$N))
     seg_n <- stats::ave(!is.na(s$N), seg, FUN = sum)
     iso <- s[!is.na(s$N) & seg_n == 1, , drop = FALSE]
+    # the band is one closed polygon per unbroken run of months: "toself" fills
+    # each run on its own, where a "tonexty" pair would bridge the breaks
+    est_rows <- !is.na(s$N)
+    band <- do.call(rbind, lapply(split(s[est_rows, , drop = FALSE], seg[est_rows]), function(g)
+      if (nrow(g) >= 2L)
+        data.frame(date = c(g$date, rev(g$date), as.Date(NA)), y = c(g$hi, rev(g$lo), NA))))
     band_name <- if (hi_clipped) "95% interval (clipped where unbounded)" else "95% interval"
     # Overlay an environmental driver. Honour the sidebar pick if the user made
     # one; otherwise AUTO-overlay the BEST-correlated driver at its best lag (the
@@ -3591,12 +3828,11 @@ server <- function(input, output, session) {
       p <- add_env_overlay(p, es$env, es$layer, es$lag, yaxis = "y2",
                            xlim = range(s$date, na.rm = TRUE),
                            conv = conv, unit_label = ulab)
+    if (!is.null(band) && nrow(band))
+      p <- p %>% add_trace(data = band, x = ~date, y = ~y, type = "scatter", mode = "lines",
+        fill = "toself", fillcolor = "rgba(12,35,75,0.13)", line = list(width = 0),
+        name = band_name, hoverinfo = "skip")
     p <- p %>%
-      add_trace(data = s, x = ~date, y = ~hi, type = "scatter", mode = "lines",
-        line = list(width = 0), showlegend = FALSE, hoverinfo = "skip") %>%
-      add_trace(data = s, x = ~date, y = ~lo, type = "scatter", mode = "lines", fill = "tonexty",
-        fillcolor = "rgba(12,35,75,0.13)", line = list(width = 0),
-        name = band_name, hoverinfo = "skip") %>%
       add_trace(data = s, x = ~date, y = ~mnka, type = "scatter", mode = "lines+markers",
         name = "MNKA per grid (known alive)", line = list(color = dcol("#8a97a8"), width = 2),
         marker = list(size = 5, color = dcol("#8a97a8")),
@@ -3625,10 +3861,19 @@ server <- function(input, output, session) {
                   xanchor = "left", yanchor = "bottom", showarrow = FALSE,
                   font = list(color = dcol("#63727d"), size = 11)))
       } else list()
+    # design changes (dashed) inside the estimable span; gap bands are left to
+    # the MNKA chart, where every trapped month is drawn
+    sm <- site_marks(cc$series$date)
+    if (!is.null(sm)) sm <- sm[sm$type == "line", , drop = FALSE]
+    mk <- marks_layout(sm, range(cc$series$date), isTRUE(session$clientData$output_detectPlot_width < 500),
+                       session$clientData$output_detectPlot_width)
+    ya <- list(title = "animals per sampled grid", rangemode = "tozero")
+    ya$range <- marks_range(c(s$hi, s$N, s$mnka), mk$headroom)
     p <- plotly_theme(p) %>% plotly::layout(
-      xaxis = list(title = ""), yaxis = list(title = "animals per sampled grid", rangemode = "tozero"),
+      xaxis = list(title = ""), yaxis = ya,
       margin = list(l = 50, r = 30, t = if (!is.null(best_label)) 72 else 48, b = 40),
-      annotations = annos) %>% ctx_anno()   # t roomy for ctx caption / best-match label
+      shapes = mk$shapes,
+      annotations = c(annos, mk$annotations)) %>% ctx_anno()   # t roomy for ctx caption / best-match label
     if (!is.null(es)) p <- p %>% plotly::layout(yaxis2 = env_axis_spec(es$layer, show = TRUE, unit_label = ulab))
     p
   })
@@ -3734,19 +3979,35 @@ server <- function(input, output, session) {
       d <- rv$data; req(d)
       ms <- mnka_series(d)
       validate(need(!is.null(ms) && nrow(ms) > 0, "No estimable monthly series for this site."))
-      site_m <- ms %>% dplyr::group_by(.data$ym) %>%
-        # CPUE first, from the column values: once `captures` and `trap_nights`
-        # are reassigned below, later expressions would see the summed (and
-        # rounded) values instead (suite lint L13).
-        dplyr::summarise(
-          cpue_per100tn = round(100 * sum(.data$captures, na.rm = TRUE) /
-                                  sum(.data$trap_nights, na.rm = TRUE), 1),
-          mnka        = sum(.data$mnka, na.rm = TRUE),
-          captures    = sum(.data$captures, na.rm = TRUE),
-          trap_nights = round(sum(.data$trap_nights, na.rm = TRUE), 1),
-          n_plots     = dplyr::n_distinct(.data$plotID),
-          .groups = "drop") %>%
-        dplyr::relocate("cpue_per100tn", .after = "trap_nights")
+      # MNKA per trapped grid is the comparable monthly value (the sum over plots
+      # stays as a labelled column: it rises with the number of grids trapped);
+      # the effort and the rate sit beside every count (mnka_per_grid(): the
+      # per-grid value is computed before the sums, suite lint L13)
+      pg <- mnka_per_grid(ms)
+      gn <- grid_night_traps(d)
+      gn_ym <- format(gn$date, "%Y-%m")
+      site_m <- data.frame(
+        ym = pg$ym,
+        mnka_per_grid = round(pg$mnka_per_grid, 2),
+        mnka_sum_plots = pg$mnka_sum,
+        n_plots = pg$n_plots,
+        captures = pg$captures,
+        trap_nights = round(pg$trap_nights, 1),
+        cpue_per100tn = ifelse(pg$trap_nights > 0, round(100 * pg$captures / pg$trap_nights, 1), NA_real_),
+        traps_per_grid_night = vapply(pg$ym, function(m) {
+          v <- gn$traps[gn_ym == m]; if (length(v)) stats::median(v) else NA_real_ }, numeric(1)),
+        stringsAsFactors = FALSE)
+      # the dated sampling notes that apply to each month: a design change that
+      # starts that month, or a documented gap that covers it (R/sampling_notes.R)
+      nt <- tryCatch(sampling_notes_for(mode_chr(d$siteID), breaks = site_breaks()),
+                     error = function(e) NULL)
+      site_m$sampling_note <- vapply(site_m$ym, function(m) {
+        if (is.null(nt) || !nrow(nt)) return(NA_character_)
+        m0 <- as.Date(paste0(m, "-01")); m1 <- seq(m0, by = "month", length.out = 2)[2] - 1
+        hit <- (nt$kind == "design" & format(nt$start, "%Y-%m") == m) |
+               (nt$kind == "gap" & nt$start <= m1 & (is.na(nt$end) | nt$end >= m0))
+        if (any(hit)) paste(nt$label[hit], collapse = "; ") else NA_character_
+      }, character(1))
       cc <- tryCatch(detect_cc(), error = function(e) NULL)
       if (!is.null(cc) && !is.null(cc$series) && nrow(cc$series) > 0) {
         dc <- cc$series %>% dplyr::transmute(.data$ym,
@@ -3758,6 +4019,7 @@ server <- function(input, output, session) {
         site_m$Nhat <- NA_real_; site_m$Nhat_lo <- NA_real_
         site_m$Nhat_hi <- NA_real_; site_m$p_hat <- NA_real_; site_m$n_grids <- NA_integer_
       }
+      site_m <- site_m[, c(setdiff(names(site_m), "sampling_note"), "sampling_note")]
       site_m <- data.frame(siteID = mode_chr(d$siteID), site_m[order(site_m$ym), ],
                            stringsAsFactors = FALSE)
       utils::write.csv(site_m, file, row.names = FALSE, na = "")
@@ -3793,24 +4055,33 @@ server <- function(input, output, session) {
       # Monthly-series rows (the second exported CSV) documented inline.
       ser <- data.frame(
         file = "monthly-series",
-        column = c("siteID","ym","mnka","captures","trap_nights","cpue_per100tn",
-                   "n_plots","Nhat","Nhat_lo","Nhat_hi","p_hat","n_grids"),
+        column = c("siteID","ym","mnka_per_grid","mnka_sum_plots","n_plots","captures","trap_nights",
+                   "cpue_per100tn","traps_per_grid_night","Nhat","Nhat_lo","Nhat_hi","p_hat","n_grids",
+                   "sampling_note"),
         units = c(
           "NEON 4-letter code","month (YYYY-MM)",
-          "Minimum Number Known Alive (Krebs 1966), summed across plots",
+          "Minimum Number Known Alive (Krebs 1966) per trapped grid: mnka_sum_plots / n_plots",
+          "Minimum Number Known Alive summed across the plots trapped that month",
+          "distinct plots trapped that month",
           "handling events that month","trap-nights of effort that month",
-          "captures per 100 trap-nights (within-site index)","distinct plots sampled",
+          "captures per 100 trap-nights (within-site index)",
+          "median traps set per grid-night that month",
           "mean detection-corrected abundance per estimable grid (Schnabel/Chapman on real ear tags, plus untagged captures once); blank where un-estimable",
           "lower confidence bound for detection-corrected abundance",
           "upper confidence bound for detection-corrected abundance",
-          "per-night detection probability of ear-tagged animals (Model M0), pooled over the month","estimable grids averaged into Nhat that month"),
+          "per-night detection probability of ear-tagged animals (Model M0), pooled over the month","estimable grids averaged into Nhat that month",
+          "short label of a dated sampling change or gap (R/sampling_notes.R)"),
         note = c(
-          "","","an INDEX, not a census; counts animals known alive, not corrected for detection",
-          "raw count of handling events that month (a numerator, no denominator)","","captures per 100 trap-nights, a within-site relative index, NOT a cross-site density (detection differs by biome)","",
+          "","","an INDEX, not a census; counts animals known alive, not corrected for detection; the comparable monthly value (the sum rises with the number of grids trapped)",
+          "kept for re-derivation only: it rises and falls with the number of grids trapped, so do not compare it across months",
+          "",
+          "raw count of handling events that month; divide by trap_nights for a rate","","captures per 100 trap-nights, a within-site relative index, NOT a cross-site density (detection differs by biome)",
+          "a design change shows here (SRER: 96 before May 2017, 47 after, when its grids went from 100 traps to 49); per-grid values before and after such a change are not comparable",
           "blank for single-night / low-recapture months that can't be detection-corrected (about half of bouts are single-night by design)",
           "blank whenever Nhat is un-estimable; 95% interval: a one-bout month keeps that bout's Poisson (Krebs 1999) limits; a multi-bout month uses a Chao (1989) log-normal interval on the monthly mean, or lo = MNKA and hi = max(Nhat, mean bout upper limit) when f0 or varN is not positive; never below the per-grid MNKA",
           "blank whenever Nhat is un-estimable or the upper interval is not finite",
-          "0–1; deserts run high, closed-canopy temperate sites low; a bout whose raw Schnabel N falls below MNKA is clamped to MNKA (detection near-complete), so trap-happy sites can read high","Nhat is per grid while mnka and captures are site totals, so compare Nhat with mnka / n_grids, not with mnka; the chart line breaks where nights per bout change, not where n_grids changes"),
+          "0–1; deserts run high, closed-canopy temperate sites low; a bout whose raw Schnabel N falls below MNKA is clamped to MNKA (detection near-complete), so trap-happy sites can read high","Nhat is per estimable grid, so compare it with mnka_per_grid; the chart line breaks where nights per bout or the grid size change, and across a gap in trapping",
+          "a design change that starts that month, or a documented gap that covers it; the full sentence and NEON's source are in the app's How this site was sampled view"),
         stringsAsFactors = FALSE, row.names = NULL)
       # Provenance / license row (NEON CC BY 4.0) — first row of the codebook so
       # any analyst who opens the dictionary sees the source + attribution terms.

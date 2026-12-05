@@ -55,6 +55,9 @@ merges the PR, and that merge is the production decision.
 
 6. **Watch the population.** Population plots MNKA (minimum number known alive) per plot with the
    site's catch per 100 trap-nights on its own axis; shaded bands mark long stretches with no sampling.
+   Every chart that spans years plots captures per 100 trap-nights, never a raw total, with a dashed
+   line where the design changed (Santa Rita's grids went from 100 traps to 49 in May 2017) and a
+   link to "How this site was sampled": trap-nights and traps per grid by year, with NEON's sources.
    Beside it, species accumulation shows how close sampling is to the full species list, and the driver
    panel ranks which co-located NEON measurement tracks the catch best.
 
