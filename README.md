@@ -201,6 +201,28 @@ live-fetch toggle, which appears only where the package is installed (set `SMT_L
 bundle-only). The refresh approach is documented in
 [docs/data-bundling-pattern.md](docs/data-bundling-pattern.md).
 
+### This site's climate driver
+
+The Population tab opens with one card of three lines: the site's climate setting with one measured
+fact, the driver stated for that setting before any test, and how far this site's record goes toward
+it. At Santa Rita: "Monsoon desert: 52% of the year's rain falls in July to September. Expected main
+driver: July to September rain, the year before. Catch rate was higher the year after a wetter July
+to September, r = +0.73 over 8 year-pairs, 2016 to 2024. Suggestive, not settled."
+
+- The driver comes from a table (`data/driver_priors.csv`) through the site's setting, which is set
+  by rule from 30-year normals. Nothing on the card is chosen by its correlation.
+- The response is the yearly catch-rate index per 100 trap-nights, adjusted for which months were
+  trapped, with thin years left out (the series in `data/annual_signals.rds`).
+- The weather is Daymet v4 R1 at the site's coordinates, 1991 to 2025 (`data/climate.rds`). NEON's
+  gauge has rain at 19 of 46 sites and missed the 2020 monsoon at Santa Rita, so it stays on the
+  monthly overlay only.
+- Under 6 year-pairs no correlation is shown. Where the table states no weather driver (forest mice
+  follow the seed crop), the card says so and says what it waits for.
+- "Why this driver, and the years behind it" opens the source, a scatter with each year labelled,
+  the season in context, every driver tried with its corrected p, and the years left out.
+
+The monthly scan below it is titled **Explore other timings**. It never names the main driver.
+
 ### Compare with environment (co-located NEON overlays)
 
 On the Population tab, the **Compare with environment** picker overlays a *co-located* NEON data
@@ -247,7 +269,7 @@ monthly Action then runs a **light top-up** (`SMT_ENV_RECENT_MONTHS=14`) that re
 candidate can still proceed to review, and the run logs a loud warning that the overlays were not
 topped up.
 
-**Honest lag correlations.** The "which driver does this population track?" panel scans 0–12-month lags
+**Honest lag correlations.** The "Explore other timings" panel scans 0–12-month lags
 for the strongest correlation with catch-per-effort. To keep that defensible, both series are
 **deseasonalized** (calendar-month anomalies) before correlating, so a match reflects year-to-year
 covariation, not a shared "both peak in summer" cycle; the overlap floor is **n ≥ 8 months**; and the
@@ -312,7 +334,8 @@ ui.R                        bslib page (map-picker splash, site band, tabs, foot
 server.R                    data flow and all outputs (picker and range maps included)
 R/helpers.R                 analytical engine (leaderboards, indices, closed capture, Hill, QC flags)
 R/report_pdf.R              the PDF site report card and the compare report
-R/seasonal_env.R            seasonal climate read for the driver panel
+R/climate.R                 each site's climate setting and stated driver (shared across the suite)
+R/seasonal_env.R            the yearly catch-rate index the driver card and the Atlas feed read
 R/site_metadata.R           site code to name, state, domain and description
 www/                        theme CSS and JS (counters, loader, tour, pin cards, card export)
 data/sites/                 per-site .rds bundles ("the database")

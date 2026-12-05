@@ -3,6 +3,8 @@
 # "Before" = R/helpers.R and R/seasonal_env.R at main c1a229d (read with git
 # show); "after" = the working tree. Run from the repo root:
 #   Rscript --vanilla scripts/measure_science_finish.R
+# Historical: it calls the seasonal test removed from R/seasonal_env.R on
+# 2026-12-05, so it runs only on a checkout from before that change.
 # Output is plain text; the numbers are recorded in
 # docs/audit-fixes/2026-10-22-science-finish.md.
 suppressPackageStartupMessages(library(dplyr))

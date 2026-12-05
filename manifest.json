@@ -3109,6 +3109,9 @@
     "data/bundle_meta.json": {
       "checksum": "659f00196f6967192edbb83fd17f5abd"
     },
+    "data/climate.rds": {
+      "checksum": "7996ccc3a5c60d351502d88b960cac1c"
+    },
     "data/env/ABBY.rds": {
       "checksum": "7ab41721cc285cd950c65775f7c43658"
     },
@@ -3398,7 +3401,10 @@
       "checksum": "efd84dc4d1aa355872406cb7cbe15587"
     },
     "global.R": {
-      "checksum": "6b396a4dbcd0cf2763e66e0a1cb592d4"
+      "checksum": "dbf18f5b90a3352d05840dce91119a23"
+    },
+    "R/climate.R": {
+      "checksum": "969b6ac65549e6843dacb51fe1747588"
     },
     "R/helpers.R": {
       "checksum": "3ecc6731e7625364491374fa984ed09d"
@@ -3410,16 +3416,16 @@
       "checksum": "118cfcc5f548c2df58251d383e1015be"
     },
     "R/seasonal_env.R": {
-      "checksum": "264bfbb278c777b997a932fa979083a1"
+      "checksum": "f63c9f0164364172a0fc938e831ae856"
     },
     "R/site_metadata.R": {
       "checksum": "9336d112293f9e6daadf0cb5aa5657f4"
     },
     "server.R": {
-      "checksum": "3c01a82f0ea5f563239a776360d45b92"
+      "checksum": "429a17462b072259cec90b1b2325e098"
     },
     "ui.R": {
-      "checksum": "45047c3a0756cdc37f39f865e724d4ee"
+      "checksum": "c422b263a8eec965d90a5546475a292c"
     },
     "www/app.js": {
       "checksum": "ac7ade59cb3c33627141992fabe1bd6f"
@@ -3446,7 +3452,7 @@
       "checksum": "03caa0fdc9353ecf3495715d7e5f11f5"
     },
     "www/styles.css": {
-      "checksum": "1b1dfe8a168f89adbcc16bb372194de5"
+      "checksum": "61e09fe8a377c057b90816e3308c1b1b"
     },
     "www/vendor/confetti-1.9.2.browser.min.js": {
       "checksum": "9ffc3c59368462a9486359dfc5ed6ba8"

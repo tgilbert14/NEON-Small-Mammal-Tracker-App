@@ -13,6 +13,8 @@ node scripts/check_in_app_landing.mjs
 Rscript --vanilla scripts/test_helpers.R
 Rscript --vanilla scripts/test_provenance.R
 Rscript --vanilla scripts/test_server.R
+# The shared climate method: settings, seasons, the stated driver table.
+Rscript --vanilla scripts/test_climate.R
 
 # The committed search and site indexes must be what the committed site
 # bundles produce.

@@ -160,14 +160,34 @@ shiny::testServer(server, {
   session$setInputs(stateSel = "AZ")
   check(identical(mode_chr(rv$data$siteID), "SRER"), "SRER loaded for the phase B checks")
 
-  # item B1: the seasonal card reads the month-adjusted yearly index and its
-  # rail comes from seasonal_verdict()
-  sea <- html_of(output$seasonalDriver$html)
-  resp <- annual_cpue_index(rv$data, ok_only = TRUE)
-  check(nrow(resp) >= 3 && all(resp$ok), "seasonal response is annual_cpue_index(ok_only = TRUE)")
-  check(grepl("adjusted for which months were trapped", sea, fixed = TRUE),
-        "seasonal card says the yearly rate is month-adjusted")
-  check(!grepl("tracks (more|fewer) animals", sea), "seasonal lead no longer claims more or fewer animals")
+  # item B1: the climate driver card names the driver stated for the site's
+  # setting (R/climate.R), not the best of a search. Santa Rita is a monsoon
+  # desert: July to September rain the year before, never spring temperature.
+  sea <- html_of(output$climateDriver$html)
+  ct <- clim_test(); ln <- clim_lines()
+  check(identical(ct$setting$setting, "monsoon_desert") &&
+          identical(ct$links$driver[ct$links$role == "lead"], "precip_monsoon") &&
+          identical(ct$links$lag[ct$links$role == "lead"], 1L),
+        "Santa Rita's stated main driver is July to September rain, the year before")
+  check(grepl("Expected main driver: July to September rain, the year before", sea, fixed = TRUE) &&
+          grepl("Monsoon desert", sea, fixed = TRUE),
+        "the Santa Rita card leads with the monsoon setting and the monsoon driver")
+  check(!grepl("temperature", sea, ignore.case = TRUE), "temperature is not on Santa Rita's main card")
+  check(!grepl("drives|causes|explains", sea), "the card never says drives, causes or explains")
+  check(all(ct$links$tier[ct$links$role != "lead"] %in% c("too_few", "no_clear_link", "opposite", "suggestive")),
+        "a second or explored driver can never read as supported")
+  srer_feed <- CLIM_FEED[CLIM_FEED$site == "SRER", ]
+  check(!any(srer_feed$year[srer_feed$thin] %in% as.integer(strsplit(ct$links$years[1], ",")[[1]])),
+        "thin years are not among the years the driver test uses")
+  # a forest site states no weather driver; a site with under 6 pairs shows no r
+  fy <- function(s) { f <- CLIM_FEED[CLIM_FEED$site == s & !CLIM_FEED$thin & is.finite(CLIM_FEED$value), c("year", "value")]
+    climate_card_lines(climate_driver_test(CLIM, s, "mammal_cpue", f, explore = CLIM_EXPLORE), "Catch rate", "small mammals") }
+  harv <- fy("HARV"); soap <- fy("SOAP")
+  check(identical(harv$tier, "none") && grepl("No weather driver is stated", harv$driver, fixed = TRUE),
+        "Harvard Forest's card states no weather driver")
+  check(identical(soap$tier, "too_few") && !grepl("r = ", paste(soap$driver, soap$caveat), fixed = TRUE) &&
+          grepl("Six are needed", soap$caveat, fixed = TRUE),
+        "a site with under 6 year-pairs shows no correlation")
 
   # item B2: the driver gate is p < 0.02, and the detection auto-overlay obeys it
   check(identical(ENV_P_GATE, 0.02), "monthly driver gate is p < 0.02 (calibrated)")

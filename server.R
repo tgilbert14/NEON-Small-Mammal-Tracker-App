@@ -391,80 +391,131 @@ server <- function(input, output, session) {
           HTML(sprintf("higher \U2192 <b>%s</b> catch rate", dir)))))
   })
 
-  # ---- Seasonal climate: the cascade read (the desert fix) -----------------
-  # The monthly scan above deseasonalizes monthly catch vs monthly precip, so it
-  # CANNOT see "a big summer monsoon -> next year's seed-eater boom" — the
-  # monsoon is averaged out of the annual cycle it subtracts. This card uses the
-  # NEON Cross-Product Response Atlas's method: aggregate the driver by SEASON (monsoon Jul-Sep,
-  # winter Oct-Mar, spring temp) into one value per year and correlate at the
-  # prior's year-lag. Same rules as ann_env_seasonal so the app + cascade agree.
-  # Per-site annual n is tiny (6-10 yrs) — SUGGESTIVE, not a verdict; the pooled
-  # cross-site test lives in the NEON Cross-Product Response Atlas.
-  output$seasonalDriver <- renderUI({
-    d <- rv$data; if (is.null(d) || is.null(rv$env) || !"ym" %in% names(d)) return(NULL)
-    # yearly catch-rate index adjusted for which months were trapped (monthly
-    # anomalies averaged per year); years with too few months or trap nights
-    # are dropped (annual_cpue_index, R/seasonal_env.R)
-    resp <- annual_cpue_index(d, ok_only = TRUE)
-    if (is.null(resp) || nrow(resp) < 3) return(NULL)
-    site_code <- if ("siteID" %in% names(d)) mode_chr(d$siteID) else NULL
-    biome <- seasonal_biome(site_code)
-    links <- tryCatch(seasonal_driver_links(rv$env, resp, biome = biome), error = function(e) NULL)
-    eyebrow <- div(class = "ec-eyebrow", bs_icon("calendar-range"),
-                   tags$span("seasonal climate \U00B7 the cascade read"),
-                   info_pop("The seasonal read",
-                     p("A single annual rain total blends two seasons that feed different things: the ", tags$b("summer monsoon"), " (Jul-Sep) grows the C4-grass seed crop desert granivores cash in the ", tags$b("next"), " year, while ", tags$b("winter rain"), " (Oct-Mar) feeds spring forbs. The month-to-month overlay above mixes them into one number."),
-                     p("Here we aggregate the driver by season and correlate it against this site's yearly catch rate at the prior's lag, the way the NEON Cross-Product Response Atlas does. ", tags$b("Per-site n is only a handful of years"), ", so this is suggestive, not significant. The test that pools many sites is in the NEON Cross-Product Response Atlas.")))
-    if (is.null(links) || !nrow(links)) {
-      return(div(class = "ec ec-seasonal rail-weak", eyebrow,
-        div(class = "ec-hero", div(class = "ec-hero-text",
-          "No co-located seasonal rain record at this site, so the monsoon and winter seasons can't be tested here. That is missing climate data, not a missing signal."))))
+  # ---- The site's stated climate driver (R/climate.R) -------------------------
+  # The driver comes from the site's climate setting through the stated table
+  # (data/driver_priors.csv), never from a search for the best correlation. The
+  # response is this app's yearly catch-rate index with thin years removed, the
+  # same series the Atlas reads; the weather is Daymet, complete for 1991 on.
+  clim_site <- reactive({
+    d <- rv$data; if (is.null(d) || !"siteID" %in% names(d)) return(NULL)
+    mode_chr(d$siteID)
+  })
+  clim_feed <- reactive({
+    s <- clim_site(); if (is.null(s) || is.null(CLIM_FEED)) return(NULL)
+    f <- CLIM_FEED[CLIM_FEED$site == s, , drop = FALSE]
+    if (nrow(f)) f[order(f$year), , drop = FALSE] else NULL
+  })
+  clim_test <- reactive({
+    s <- clim_site(); f <- clim_feed()
+    if (is.null(s) || is.null(f) || is.null(CLIM)) return(NULL)
+    y <- f[!f$thin & is.finite(f$value), c("year", "value"), drop = FALSE]
+    tryCatch(climate_driver_test(CLIM, s, "mammal_cpue", y, explore = CLIM_EXPLORE), error = function(e) NULL)
+  })
+  clim_lines <- reactive(climate_card_lines(clim_test(), "Catch rate", "small mammals"))
+
+  output$climateDriver <- renderUI({
+    ln <- clim_lines(); if (is.null(ln)) return(NULL)
+    rail <- switch(ln$tier %||% "none", supported = "rail-strong", suggestive = "rail-mod", "rail-weak")
+    div(class = paste("ec ec-climate", rail),
+      div(class = "ec-eyebrow", bs_icon("cloud-sun"), tags$span("this site's climate driver")),
+      div(class = "ec-clim-line ec-clim-setting", ln$setting),
+      if (!is.null(ln$driver)) div(class = "ec-clim-line ec-clim-driver", ln$driver),
+      if (!is.null(ln$caveat)) div(class = "ec-clim-line ec-clim-caveat", ln$caveat),
+      div(class = "ec-clim-more",
+        tags$a(href = "#", class = "sampling-how", `data-smt-input` = "climDetail", `data-smt-nonce` = "1",
+               "Why this driver, and the years behind it")))
+  })
+
+  # the driver and response paired by year, for the scatter and the context line
+  clim_pairs <- reactive({
+    t <- clim_test(); f <- clim_feed(); s <- clim_site()
+    if (is.null(t) || is.null(t$links) || is.null(f)) return(NULL)
+    L <- t$links[t$links$role == "lead", , drop = FALSE]; if (!nrow(L)) return(NULL)
+    y <- f[!f$thin & is.finite(f$value), c("year", "value"), drop = FALSE]
+    m <- climate_pairs(climate_driver_series(CLIM, s, L$driver[1]), y, L$lag[1])
+    if (is.null(m) || !nrow(m)) return(NULL)
+    list(m = m, L = L[1, ], unit = climate_driver_words(CLIM, s, L$driver[1])$unit)
+  })
+
+  output$climScatter <- renderPlotly({
+    cp <- clim_pairs()
+    if (is.null(cp)) return(note_plot("No paired years yet", "\U0001F326"))
+    m <- cp$m; L <- cp$L
+    xlab <- sprintf("%s (%s)", L$label, cp$unit)   # the lag is in the note under the chart
+    p <- plot_ly(m, x = ~x, y = ~y, type = "scatter", mode = "markers+text", text = ~response_year,
+                 textposition = "top center", textfont = list(size = 11),
+                 marker = list(size = 9, color = "#2f7fbf"),
+                 hovertemplate = paste0("%{text}<br>", L$label, ": %{x:.0f} ", cp$unit,
+                                        "<br>catch rate index: %{y:.1f}<extra></extra>"))
+    if (nrow(m) >= 6 && is.finite(L$r)) {
+      fit <- stats::lm(y ~ x, data = m); xs <- range(m$x)
+      p <- add_lines(p, x = xs, y = as.numeric(stats::predict(fit, data.frame(x = xs))), inherit = FALSE,
+                     line = list(color = "#8a97a8", dash = "dash", width = 1.5), hoverinfo = "skip")
     }
-    lead <- links[links$expected, , drop = FALSE]; if (!nrow(lead)) lead <- links
-    L <- lead[1, ]; pos <- L$r >= 0; dir <- if (pos) "a higher" else "a lower"
-    vd <- seasonal_verdict(L$r, L$p, L$n)
-    rail <- vd$rail
-    # lower-case only the first letter, so "(Jul-Sep)" keeps its capitals
-    sub  <- sub("^(\\w)", "\\L\\1", L$label, perl = TRUE)
-    lead_txt <- if (vd$few_years) sprintf("%d years is too few to read a link here.", L$n)
-      else sprintf("A %s %s goes with %s catch rate%s.",
-        if (grepl("precip", L$driver)) "wetter" else "warmer", sub, dir,
-        if (L$lag >= 1) " the next year" else " the same year")
-    # env_corr_scan() returns NULL when a site lacks an 8+ month precip overlap
-    # (e.g. JORN), so $r is NULL — coerce to a length-1 NA so the is.finite(mr)
-    # guard below never sees logical(0) ("argument is of length zero").
-    mr <- tryCatch(env_corr_scan(d, rv$env, "precip")$r, error = function(e) NA_real_)
-    if (is.null(mr) || length(mr) != 1L) mr <- NA_real_
-    # the year count sits in the span beside this one, so the fallback does not repeat it
-    pstr <- if (is.finite(L$p)) sprintf("p = %.2f", L$p) else "too few for a p-value"
-    div(class = paste("ec ec-seasonal", rail),
-      style = "margin-top:14px;",
-      eyebrow,
-      div(class = "ec-hero",
-        div(class = "ec-hero-text", lead_txt),
-        div(class = paste("ec-rvalue", if (vd$few_years) "ec-r-muted" else if (pos) "ec-sgn-pos" else "ec-sgn-neg"),
-          bs_icon(if (pos) "arrow-up-right" else "arrow-down-right"),
-          HTML(sprintf("r&nbsp;%+.2f", L$r)))),
-      div(class = "ec-foot",
-        tags$span(class = "ec-meta", bs_icon("calendar3"), HTML(sprintf("<b>%d</b> years", L$n))),
-        tags$span(class = "ec-meta-dot"), tags$span(class = "ec-meta", pstr),
-        if (is.finite(L$p_adj)) tagList(tags$span(class = "ec-meta-dot"),
-          tags$span(class = "ec-meta", title = "p after accounting for testing several seasons",
-                    HTML(sprintf("season-corrected p = %.2f", L$p_adj))))),
-      div(class = "ec-seasonal-note",
-        # raw p gates the claim (seasonal_verdict); a season-corrected p of 0.05 or
-        # more, after testing several seasons, softens "recovers" to "suggests"
-        if (vd$can_claim && is.finite(mr) && !(is.finite(L$p_adj) && L$p_adj >= 0.05))
-          HTML(sprintf("The month-to-month overlay shows only about <b>r %+.2f</b> for plain rain. Splitting the year by season recovers the desert driver a single annual total blends away.", mr))
-        else if (vd$can_claim && is.finite(mr))
-          HTML(sprintf("The month-to-month overlay shows only about <b>r %+.2f</b> for plain rain. Splitting the year by season suggests a desert driver a single annual total blends away; with several seasons tested, it is not settled.", mr))
-        else if (vd$can_claim && !(is.finite(L$p_adj) && L$p_adj >= 0.05)) "Splitting the year by season recovers the driver a single annual total blends away."
-        else if (vd$can_claim) "Splitting the year by season suggests a driver a single annual total blends away; with several seasons tested, it is not settled."
-        else sprintf("By season the link reads r %+.2f over %d years, which these few years cannot tell from chance.", L$r, L$n)),
-      div(class = "ec-seasonal-note", "The yearly catch rate is adjusted for which months were trapped."),
-      div(class = "ec-seasonal-caveat", bs_icon("info-circle"),
-        HTML(paste0(" One site, a handful of years, so suggestive not settled. The cross-site test that pools many sites is in the ",
-          "<a href=\"https://tgilbert14.github.io/NEON-Driver-Cascade/\" target=\"_blank\">NEON Cross-Product Response Atlas</a>."))))
+    layout(p, showlegend = FALSE, margin = list(t = 18, r = 12),
+           xaxis = list(title = xlab, zeroline = FALSE),
+           yaxis = list(title = "Catch rate, above or below usual", zeroline = TRUE)) |>
+      config(displayModeBar = FALSE)
+  })
+
+  observeEvent(input$climDetail, {
+    t <- clim_test(); ln <- clim_lines(); f <- clim_feed(); s <- clim_site()
+    if (is.null(t) || is.null(ln)) return()
+    pri <- t$priors; lead <- pri[pri$tier == "lead", , drop = FALSE]
+    why_row <- if (nrow(lead)) lead[1, ] else if (!is.null(t$none)) as.data.frame(t$none, stringsAsFactors = FALSE) else NULL
+    src <- if (!is.null(why_row) && nzchar(why_row$source_label %||% "")) {
+      word <- if (identical(why_row$basis, "published study")) "Source: " else "Related: "
+      lab <- htmltools::htmlEscape(why_row$source_label)
+      HTML(paste0(word, if (nzchar(why_row$source_url %||% ""))
+        sprintf("<a href='%s' target='_blank' rel='noopener'>%s</a>", htmltools::htmlEscape(why_row$source_url, attribute = TRUE), lab)
+        else lab, "."))
+    }
+    cp <- clim_pairs()
+    context <- if (!is.null(cp)) {
+      m <- cp$m; yrs <- m$response_year - cp$L$lag
+      pick <- unique(c(yrs[which.min(m$x)], yrs[which.max(m$x)]))
+      words <- vapply(pick, function(yr) sprintf("%d: %s", yr,
+        climate_rank_words(CLIM, s, cp$L$driver, yr) %||% ""), "")
+      tags$p(class = "clim-context", paste0(paste(words, collapse = "; "), "."))
+    }
+    links <- t$links
+    tab <- if (!is.null(links) && nrow(links)) {
+      fmt_r <- function(r) ifelse(is.finite(r), sprintf("%+.2f", r), "")
+      fmt_p <- function(p) ifelse(is.finite(p), ifelse(p < 0.001, "under 0.001", formatC(p, format = "f", digits = 2)), "")
+      role <- c(lead = "Expected main driver", second = "Second stated driver", explore = "Also tried")[links$role]
+      tags$table(class = "table table-sm clim-table",
+        tags$thead(tags$tr(tags$th("Driver"), tags$th("Role"), tags$th("Lag, years"), tags$th("Pairs"),
+                           tags$th("r"), tags$th("Corrected p"))),
+        tags$tbody(lapply(seq_len(nrow(links)), function(i) tags$tr(
+          tags$td(links$label[i]), tags$td(unname(role[i])), tags$td(links$lag[i]), tags$td(links$n[i]),
+          tags$td(if (links$n[i] >= 6) fmt_r(links$r[i]) else ""),
+          tags$td(if (links$n[i] >= 6) fmt_p(links$p_adj[i]) else "")))))
+    }
+    thin <- if (!is.null(f)) f[f$thin, , drop = FALSE] else NULL
+    showModal(modalDialog(
+      title = HTML(sprintf("This site's climate driver <span class='si-code'>(%s)</span>", htmltools::htmlEscape(s))),
+      easyClose = TRUE, size = "l", footer = modalButton("Close"),
+      tags$p(tags$b(ln$setting)),
+      if (!is.null(why_row)) tags$p(tags$b("Why this driver. "), paste0(sub("\\.$", "", why_row$reason), ". "), src),
+      if (!is.null(cp)) tagList(
+        plotlyOutput("climScatter", height = "320px"),
+        tags$p(class = "clim-note",
+          if (nrow(cp$m) < 6) sprintf("%d usable year-pairs so far. Six are needed before a direction or a correlation is shown.", nrow(cp$m))
+          else if (cp$L$lag == 1L) "Each point is one trapping year, labelled with that year and set against the season the year before. Catch rate is captures per 100 trap-nights above or below what is usual for the months trapped. The dashed line is a straight-line fit."
+          else "Each point is one trapping year. Catch rate is captures per 100 trap-nights above or below what is usual for the months trapped. The dashed line is a straight-line fit."),
+        context),
+      if (!is.null(tab)) tagList(
+        tags$p(class = "clim-note", tags$b("Every driver tried on this card. "),
+               "Only the expected main driver can be called supported; the others can say no more than suggestive. ",
+               "The corrected p counts all of them."),
+        div(class = "clim-table-wrap", tab)),
+      if (!is.null(thin) && nrow(thin)) tags$p(class = "clim-note", tags$b("Years left out for thin sampling. "),
+        paste0(paste(sprintf("%d (%s)", thin$year, sub("^thin: ", "", thin$note)), collapse = "; "), ".")),
+      tags$p(class = "clim-note", tags$b("Where the weather comes from. "),
+        HTML(sprintf(paste0("Seasonal rain and temperature are from <a href='%s' target='_blank' rel='noopener'>Daymet v4 R1</a>, ",
+          "daily 1 km estimates at the site's coordinates for %d to %d. NEON's own gauge and sensors stay on the monthly ",
+          "overlay below; the gauge has gaps that would drop whole seasons."),
+          htmltools::htmlEscape(CLIM$meta$doi, attribute = TRUE), CLIM$meta$years[1], CLIM$meta$years[2])))))
   })
 
   # Response scatter: monthly catch-per-effort vs the (lagged) driver, with fit.
