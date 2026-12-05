@@ -485,6 +485,33 @@ server <- function(input, output, session) {
   # provisional/live data is meaningless in a bundle-only build
   if (!LIVE_FETCH) shinyjs::hide(selector = ".prov-toggle")
 
+  # The two individual pickers ("Track an individual" and the Home Range one)
+  # are server-side selectize inputs: the browser holds only the first 1000
+  # options, the most-caught animals. `selected =` alone cannot reach an animal
+  # further down the list: selectize drops the old pick, cannot add the new one,
+  # and the empty value resets rv$tag (a QC chip, QC drill or leaderboard pick
+  # after an earlier pick blanked the card it had just opened). Re-sending the
+  # choices with server = TRUE makes Shiny ship the selected row with the first
+  # page. While a picker reloads it reports "" and then the tag it was sent;
+  # neither is a user action, so each picker remembers what it was sent and its
+  # observer skips those echoes (is_picker_echo).
+  INDIV_PROMPTS <- c(indiv = "Pick a tagID…", indivHR = "Pick an individual…")
+  picker_sent <- list(indiv = character(0), indivHR = character(0))
+  update_indiv_picker <- function(id, selected = NULL) {
+    picker_sent[[id]] <<- if (is.null(selected)) character(0) else c(picker_sent[[id]], selected)
+    ch <- c(stats::setNames("", INDIV_PROMPTS[[id]]), isolate(rv$indiv_ch))
+    updateSelectizeInput(session, id, choices = ch, selected = selected, server = TRUE)
+  }
+  is_picker_echo <- function(id, v) {
+    sent <- picker_sent[[id]]
+    if (!length(sent)) return(FALSE)
+    if (is.null(v) || !nzchar(v)) return(TRUE)          # options reloading
+    k <- match(v, sent)
+    if (is.na(k)) { picker_sent[[id]] <<- character(0); return(FALSE) }   # the user's own pick
+    picker_sent[[id]] <<- sent[-seq_len(k)]             # this echo and any older ones
+    TRUE
+  }
+
   # ---- data ingestion -----------------------------------------------------
   ingest <- function(data.raw, label) {
     d <- clean_mam(data.raw)
@@ -532,10 +559,10 @@ server <- function(input, output, session) {
 
     # individual picker choices
     lb <- rv$lb
-    ch <- setNames(lb$tagID, sprintf("%s  %s · %s · %d caps",
-                                     lb$emoji, lb$short, lb$scientificName, lb$captures))
-    updateSelectizeInput(session, "indiv", choices = c("Pick a tagID…" = "", ch), server = TRUE)
-    updateSelectizeInput(session, "indivHR", choices = c("Pick an individual…" = "", ch), server = TRUE)
+    rv$indiv_ch <- setNames(lb$tagID, sprintf("%s  %s · %s · %d caps",
+                                              lb$emoji, lb$short, lb$scientificName, lb$captures))
+    update_indiv_picker("indiv")
+    update_indiv_picker("indivHR")
     # Size Lab scatter filters: species (default all) + plot (default all).
     # Build the choices from the MEASURED subset (individuals with both a weight
     # and a hind-foot) — the same set the scatter plots — so picking any species
@@ -1090,8 +1117,8 @@ server <- function(input, output, session) {
     }
     rv$tag <- tag
     # keep BOTH pickers (sidebar + the inline Home-Range one) in lockstep
-    if (!identical(input$indiv, tag))   updateSelectizeInput(session, "indiv",   selected = tag)
-    if (!identical(input$indivHR, tag)) updateSelectizeInput(session, "indivHR", selected = tag)
+    if (!identical(input$indiv, tag))   update_indiv_picker("indiv", tag)
+    if (!identical(input$indivHR, tag)) update_indiv_picker("indivHR", tag)
     # Confetti is a "you arrived at a star's dossier" celebration — only on an
     # active navigate (sidebar / leaderboard / dossier), NOT on the quiet in-place
     # picks (Size Lab QC chip, Home-Range inline picker), which set navigate=FALSE.
@@ -1104,6 +1131,7 @@ server <- function(input, output, session) {
   }
 
   observeEvent(input$indiv, {
+    if (is_picker_echo("indiv", input$indiv)) return()
     # clearing the picker returns the dossier to its pick prompt instead of
     # leaving the previous animal on screen
     if (is.null(input$indiv) || input$indiv == "") { rv$tag <- NULL; return() }
@@ -1112,6 +1140,7 @@ server <- function(input, output, session) {
 
   # inline trap-grid picker: change who's tracked WITHOUT leaving Home Range
   observeEvent(input$indivHR, {
+    if (is_picker_echo("indivHR", input$indivHR)) return()
     if (!is.null(input$indivHR) && input$indivHR != "" && !identical(input$indivHR, rv$tag))
       pick_individual(input$indivHR, navigate = FALSE)
   }, ignoreInit = TRUE)

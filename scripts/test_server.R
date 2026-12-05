@@ -122,6 +122,21 @@ shiny::testServer(server, {
   session$setInputs(indiv = "")
   check(is.null(rv$tag), "clearing the picker sets the tag to NULL")
 
+  # (c2) a pick made in code after an earlier pick (a Size Lab QC chip, a QC
+  # drill): the picker reloads its options, echoing "" and then the tag, and
+  # neither echo may undo the pick. The last animal sits past the 1000 options
+  # the browser holds, where the old `selected =` update cleared the card.
+  first <- rv$lb$tagID[1]; far <- rv$lb$tagID[nrow(rv$lb)]
+  session$setInputs(indiv = first)
+  session$setInputs(qcCardRequest = far)
+  check(identical(rv$tag, far), "a QC chip pick selects that animal")
+  session$setInputs(indiv = "")
+  check(identical(rv$tag, far), "the picker's reload echo (empty) keeps the chip's animal")
+  session$setInputs(indiv = far)
+  check(identical(rv$tag, far), "the picker's tag echo keeps the chip's animal")
+  session$setInputs(indiv = "")
+  check(is.null(rv$tag), "a later clear by the user still resets the tag")
+
   # (b) allowlist: refused codes load nothing and say so
   before <- mode_chr(rv$data$siteID)
   for (bad in c("../site_index", "srer", "ZZZZ")) {
