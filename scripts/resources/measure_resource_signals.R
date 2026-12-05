@@ -305,6 +305,9 @@ pull <- function(dp, site, cache) {
   tok <- trimws(Sys.getenv("NEON_TOKEN", ""))
   if (nchar(tok) < 10) stop("NEON_TOKEN is not set; NEON data endpoints refuse anonymous requests.")
   stopifnot(utils::packageVersion("neonUtilities") >= "4.0.1")
+  # neonUtilities 4.0.x sets its API base URL in .onAttach, so the package must be attached:
+  # with only `neonUtilities::` every request goes to a relative URL and reports "No response".
+  if (!"package:neonUtilities" %in% search()) suppressPackageStartupMessages(library(neonUtilities))
   x <- neonUtilities::loadByProduct(dpID = dp, site = site, package = "basic", check.size = FALSE,
                                     include.provisional = TRUE, token = tok)
   if (is.null(x)) {
