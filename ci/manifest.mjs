@@ -8,6 +8,9 @@
 //
 // The files Connect publishes are the ones matched by APP_FILES in ci/app.conf.
 // A checksum is the MD5 of the file's bytes as git stores them.
+// If ci/app.conf sets PRE_FIX, `fix` runs that command first. Use it for an
+// app that keeps another generated file (a release receipt or stamp) that is
+// itself published, so one command brings everything up to date.
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -95,6 +98,11 @@ const recordedFiles = (manifest) =>
   Object.fromEntries(Object.entries(manifest.files || {}).map(([f, v]) => [f, String(v.checksum || "").toLowerCase()]));
 
 function fixOrCheck(write) {
+  const preFix = readSettings().PRE_FIX;
+  if (write && preFix) {
+    console.log(`running PRE_FIX from ci/app.conf: ${preFix}`);
+    execFileSync("bash", ["-c", preFix], { cwd: root, stdio: "inherit" });
+  }
   const text = readFileSync(manifestPath, "utf8");
   const manifest = JSON.parse(text);
   const actual = currentFiles();
