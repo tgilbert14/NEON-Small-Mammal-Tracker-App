@@ -75,6 +75,18 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
 source("R/site_metadata.R", local = FALSE)
 source("R/helpers.R", local = FALSE)
 source("R/seasonal_env.R", local = FALSE)   # the cascade's seasonal-aggregate driver read
+# Each site's stated climate driver (R/climate.R, the same file in every app of
+# the suite): Daymet seasons, the site's climate setting, and the driver stated
+# for that setting before any test. CLIM_FEED is this app's yearly catch-rate
+# index per site with its thin years marked (scripts/build_annual_signals.R).
+source("R/climate.R", local = FALSE)
+CLIM <- tryCatch(climate_load("data/climate.rds"), error = function(e) NULL)
+CLIM_FEED <- tryCatch({
+  f <- readRDS("data/annual_signals.rds")
+  f[f$signal == "mammal_cpue", c("site", "year", "value", "effort", "thin", "note"), drop = FALSE]
+}, error = function(e) NULL)
+# The other seasons shown one click away, never on the main card.
+CLIM_EXPLORE <- c(precip_winter = 0L, precip_gs = 1L, temp_spring = 0L)
 source("R/sampling_notes.R", local = FALSE) # how each site was sampled: notes, effort, chart marks
 
 # ---- NEON data product ----------------------------------------------------

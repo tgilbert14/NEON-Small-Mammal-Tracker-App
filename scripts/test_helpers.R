@@ -637,13 +637,15 @@ check(identical(ai$year, c(2020L, 2021L)) && all(ai$index == 0) && identical(ai$
         nrow(annual_cpue_index(ai_d, ok_only = TRUE)) == 0L,
       "annual_cpue_index removes the calendar-month effect and gates ok years")
 
-# item 10: seasonal verdict
-v1 <- seasonal_verdict(0.8, 0.01, 7); v2 <- seasonal_verdict(0.4, 0.01, 7)
-v3 <- seasonal_verdict(0.9, 0.01, 5); v4 <- seasonal_verdict(0.9, NA, 8); v5 <- seasonal_verdict(0.9, 0.05, 8)
-check(v1$rail == "rail-strong" && v1$can_claim && !v1$few_years && v2$rail == "rail-mod" &&
-        v3$rail == "rail-weak" && !v3$can_claim && v3$few_years &&
-        v4$rail == "rail-weak" && !v4$can_claim && v5$rail == "rail-weak",
-      "seasonal_verdict gates on n >= 6 and p < 0.05 before the strength rail")
+# item 10 (the seasonal verdict) left with the old seasonal test; the climate
+# driver card is checked in scripts/test_climate.R and scripts/test_server.R.
+
+# year labels on the driver scatter: two points on top of each other take
+# different sides, and a lone point keeps the top
+lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
+check(lp[1] != lp[2] && length(unique(label_positions(c(100, 101, 102, 0, 200), c(5, 5, 5, 0, 10))[1:3])) == 3L &&
+        identical(label_positions(10, 3), "top center"),
+      "label_positions puts the years of close points on different sides")
 
 # item 11: MNKA edges and gap breaks
 mnd <- clean_mam(sf_raw(c("2021-01-01", "2021-02-01", "2021-03-01", "2021-09-01"), c("E1", "E1", "E2", "E2")))
