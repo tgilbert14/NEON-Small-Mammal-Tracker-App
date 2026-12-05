@@ -293,6 +293,14 @@ jobs:
       - name: Rebuild the search index
         run: Rscript --vanilla scripts/build_search_index.R
 
+      # Rebuild the yearly signals the Cross-Product Response Atlas reads
+      # (data/annual_signals.rds: mammal_cpue, the month-adjusted index, and
+      # mammal_cpue_pooled, each with trap-nights and a thin-year flag) from the
+      # committed bundles with the app's own functions, on both paths, so the
+      # Atlas never reads a feed older than the bundles. verify_bundle.R checks it.
+      - name: Rebuild the annual signals feed
+        run: Rscript --vanilla scripts/build_annual_signals.R
+
       - name: Restore unchanged bundles (after index rebuild)
         env:
           SMT_ROW_DELTA_DIR: ${{ runner.temp }}/refresh-report

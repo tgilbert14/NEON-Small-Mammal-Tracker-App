@@ -41,6 +41,7 @@ ascii <- function(x) {
   x <- gsub("±", "+/-", x)         # plus-minus
   x <- gsub("≥", ">=", x); x <- gsub("≤", "<=", x)
   x <- gsub("→", "to", x)          # fmt_range uses an arrow date separator
+  x <- gsub("N̂", "N-hat", x); x <- gsub("p̂", "p-hat", x)   # combining hat: not Latin-1
   enc2utf8(iconv(x, "UTF-8", "latin1", sub = ""))
 }
 gy <- function(yTop) unit(1, "npc") - unit(yTop, "in")   # top-down cursor -> grid's bottom-up
@@ -93,7 +94,7 @@ draw_stat_grid <- function(cells, yTop, ncol, cellH = 0.5, gap = 0.10) {
 
 # ---- hand-drawn table (zebra + header rule + page-break/reprint) -----------
 draw_table <- function(cols, rows, colx, yTop, faces = rep(1, length(cols)),
-                       fs = 9, rowH = 0.205, repeat_header) {
+                       fs = 9, rowH = 0.205, repeat_header, row_cols = NULL) {
   draw_header <- function(yT) {
     for (j in seq_along(cols))
       grid.text(ascii(cols[j]), x = unit(colx[j], "npc"), y = gy(yT), just = c("left", "top"),
@@ -108,9 +109,10 @@ draw_table <- function(cols, rows, colx, yTop, faces = rep(1, length(cols)),
       grid.rect(x = unit(0, "npc"), y = gy(yTop), width = unit(1, "npc"), height = unit(rowH, "in"),
                 just = c("left", "top"), gp = gpar(fill = PG$zebra, col = NA))
     r <- rows[[i]]
+    rc <- if (is.null(row_cols)) PG$ink else row_cols[i]   # e.g. grey for a thin year
     for (j in seq_along(r))
       grid.text(ascii(r[j]), x = unit(colx[j], "npc"), y = gy(yTop + 0.02), just = c("left", "top"),
-                gp = gpar(fontsize = fs, fontface = faces[j]))
+                gp = gpar(fontsize = fs, fontface = faces[j], col = rc))
     yTop <- yTop + rowH
   }
   yTop + 0.12
@@ -137,26 +139,66 @@ scope_cap <- function(cs)
   ascii(sprintf("NEON small-mammal trapping  |  %s to %s  |  %s trap-nights, %s plots",
                 cs$date_min, cs$date_max, format(round(cs$trap_nights), big.mark = ","), cs$plots))
 
+# Monthly MNKA per trapped grid (bars, top) and captures per 100 trap-nights
+# (line, bottom), with the site's sampling marks from R/sampling_notes.R: a
+# dashed line where the design changed (SRER's 49-trap grids from May 2017) and
+# a light band over a gap in trapping. The line breaks across a gap of more than
+# two months instead of bridging it.
 chart_mnka <- function(d, cs) {
   mn <- tryCatch(mnka_series(d), error = function(e) NULL)
   if (is.null(mn) || nrow(mn) == 0) return(note_gg())
-  site <- dplyr::summarise(dplyr::group_by(mn, .data$date),
-            mnka = sum(.data$mnka),
-            cpue = round(100 * sum(.data$captures) / pmax(sum(.data$trap_nights), 1), 1),
-            .groups = "drop")
-  long <- tidyr::pivot_longer(site, c("mnka", "cpue"), names_to = "metric", values_to = "value")
-  long$metric <- factor(long$metric, c("mnka", "cpue"),
-                        c("MNKA (individuals known alive)", "Catch per 100 trap-nights"))
-  is_mnka <- function(x) x[grepl("MNKA", x$metric), , drop = FALSE]
-  is_cpue <- function(x) x[grepl("Catch", x$metric), , drop = FALSE]
-  ggplot2::ggplot(long, ggplot2::aes(.data$date, .data$value)) +
-    ggplot2::geom_col(data = is_mnka, fill = PG$navy, width = 22) +
-    ggplot2::geom_line(data = is_cpue, colour = PG$gold2, linewidth = 0.9) +
-    ggplot2::geom_point(data = is_cpue, colour = PG$gold2, size = 1.4) +
+  pg <- mnka_per_grid(mn)
+  lv <- c("MNKA per\ntrapped grid", "Captures per\n100 trap-nights")
+  bars <- data.frame(date = pg$date, value = pg$mnka_per_grid,
+                     metric = factor(lv[1], lv), stringsAsFactors = FALSE)
+  rate <- data.frame(date = pg$date,
+                     value = ifelse(pg$trap_nights > 0, 100 * pg$captures / pg$trap_nights, NA_real_))
+  rate <- insert_gap_breaks(rate, max_gap_months = 2L, group = NULL, value_cols = "value")
+  rate$metric <- factor(lv[2], lv)
+  site <- mode_chr(d$siteID)
+  mk <- tryCatch(sampling_marks(site, pg$date, breaks = site_grid_breaks(d),
+                                data_through = neon_data_through()),
+                 error = function(e) NULL)
+  span <- range(pg$date)
+  p <- ggplot2::ggplot(mapping = ggplot2::aes(.data$date, .data$value))
+  if (!is.null(mk) && nrow(mk)) {
+    bands <- mk[mk$type == "band", , drop = FALSE]
+    lines <- mk[mk$type == "line", , drop = FALSE]
+    if (nrow(bands)) {
+      # every gap gets a band; only a gap NEON documents gets a label (seasonal
+      # pauses are many, and the subtitle says what a band is)
+      named <- bands[bands$label != "no sampling", , drop = FALSE]
+      named$xmid <- named$x0 + as.numeric(named$x1 - named$x0) / 2
+      p <- p + ggplot2::geom_rect(data = bands, inherit.aes = FALSE,
+          ggplot2::aes(xmin = .data$x0, xmax = .data$x1, ymin = -Inf, ymax = Inf),
+          fill = PG$line, alpha = 0.55)
+      if (nrow(named))
+        p <- p + ggplot2::geom_text(data = transform(named, metric = factor(lv[2], lv)), inherit.aes = FALSE,
+          ggplot2::aes(x = .data$xmid, y = Inf, label = ascii(.data$label)),
+          vjust = 1.3, size = 2.3, colour = PG$muted)
+    }
+    if (nrow(lines)) {
+      # labels alternate between two rows and sit left of a line past 60% of the span
+      lines$row <- ifelse(seq_len(nrow(lines)) %% 2 == 1, 1.3, 2.7)
+      lines$hj <- ifelse(as.numeric(lines$x0 - span[1]) > 0.6 * as.numeric(diff(span)), 1.04, -0.04)
+      p <- p + ggplot2::geom_vline(data = lines, ggplot2::aes(xintercept = .data$x0),
+          linetype = "dashed", colour = PG$muted, linewidth = 0.35) +
+        ggplot2::geom_text(data = transform(lines, metric = factor(lv[1], lv)), inherit.aes = FALSE,
+          ggplot2::aes(x = .data$x0, y = Inf, label = ascii(.data$label),
+                       vjust = .data$row, hjust = .data$hj),
+          size = 2.3, colour = PG$ink)
+    }
+  }
+  p +
+    ggplot2::geom_col(data = bars, fill = PG$navy, width = 22) +
+    ggplot2::geom_line(data = rate, colour = PG$gold2, linewidth = 0.9, na.rm = TRUE) +
+    ggplot2::geom_point(data = rate, colour = PG$gold2, size = 1.4, na.rm = TRUE) +
     ggplot2::facet_wrap(~metric, ncol = 1, scales = "free_y", strip.position = "left") +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0, 0.28))) +
     ggplot2::expand_limits(y = 0) +
     ggplot2::labs(title = "Monthly small-mammal abundance",
-      subtitle = "Population index (top) and effort-adjusted catch rate (bottom)",
+      subtitle = paste0("Known alive per trapped grid (top) and captures per 100 trap-nights (bottom).\n",
+                        "Dashed line: a change in how the site was trapped. Band: a gap in trapping."),
       x = NULL, y = NULL, caption = scope_cap(cs)) +
     theme_report() + ggplot2::theme(strip.placement = "outside",
       strip.text.y.left = ggplot2::element_text(angle = 90, colour = PG$navy2, face = "bold"))
@@ -386,7 +428,54 @@ render_report_pdf <- function(file, d, label, cc = NULL) {
     draw_para("(Charts require the ggplot2 package, which isn't available in this build.)", y, 9, PG$muted)
   }
   popViewport()
+
+  # ---------- PAGE 4 (how this site was sampled) ----------
+  draw_sampling_page(d, label)
+  popViewport()
   invisible(file)
+}
+
+# The app's "How this site was sampled" view on paper: trap-nights and grids by
+# year, measured from the records (effort_by_year(); a year below the effort
+# floor in grey with an asterisk), then the site's dated notes from
+# SAMPLING_NOTES with NEON's source. Leaves the page viewport pushed.
+draw_sampling_page <- function(d, label, page_i = 4) {
+  new_page(page_i, label); y <- 0.5
+  y <- draw_h4("How this site was sampled", y)
+  ey <- tryCatch(effort_by_year(d), error = function(e) NULL)
+  if (is.null(ey) || !nrow(ey)) {
+    return(invisible(draw_para("No trapped nights in this window.", y, 9, PG$muted)))
+  }
+  rows <- lapply(seq_len(nrow(ey)), function(i) c(
+    paste0(ey$year[i], if (ey$thin[i]) " *" else ""),
+    as.character(ey$months[i]), as.character(ey$grids[i]),
+    fmt_int(ey$trap_nights[i]),
+    if (is.na(ey$traps_per_night[i])) "-" else fmt_int(ey$traps_per_night[i])))
+  y <- draw_table(c("Year", "Trapped months", "Grids", "Trap-nights", "Traps per grid-night"),
+                  rows, colx = c(0.00, 0.16, 0.38, 0.52, 0.72), yTop = y,
+                  repeat_header = function() { new_page(page_i, label); 0.5 },
+                  row_cols = ifelse(ey$thin, PG$muted, PG$ink))
+  if (any(ey$thin))
+    y <- draw_para(sprintf("* Below the effort floor (fewer than %d trapped months or under %s trap-nights): shown, but left out of yearly trends and rankings.",
+                           EFFORT_FLOOR_MONTHS, fmt_int(EFFORT_FLOOR_TN)), y, 8, PG$muted)
+  y <- draw_para("A trap-night is one trap set for one night; a sprung or disturbed trap counts half. Traps per grid-night is the median number of traps set on a grid each night.",
+                 y, 8, PG$muted, gapAfter = 0.16)
+  site <- mode_chr(d$siteID)
+  rng <- range(d$date, na.rm = TRUE)
+  nt <- tryCatch(sampling_notes_for(site, from = rng[1], to = rng[2], breaks = site_grid_breaks(d)),
+                 error = function(e) NULL)
+  if (!is.null(nt) && nrow(nt)) {
+    y <- draw_h4("Changes and gaps", y)
+    when <- sampling_note_when(nt$start, nt$end, nt$kind)
+    for (i in seq_len(nrow(nt))) {
+      if (y > PG$ch - 0.8) { new_page(page_i, label); y <- 0.5 }
+      y <- draw_para(sprintf("%s: %s", when[i], nt$text[i]), y, 9, gapAfter = 0.02)
+      y <- draw_para(sprintf("Source: %s%s", nt$source_label[i],
+                             if (!is.na(nt$source_url[i])) paste0(", ", nt$source_url[i]) else ""),
+                     y, 7.5, PG$muted, gapAfter = 0.10)
+    }
+  }
+  invisible(y)
 }
 
 # ---- two-site comparison report -------------------------------------------
@@ -395,8 +484,13 @@ render_report_pdf <- function(file, d, label, cc = NULL) {
 render_compare_pdf <- function(file, dA, labelA, dB, labelB) {
   pack <- function(d) {
     sp_all <- species_summary(d); sp_lvl <- species_level_only(sp_all)
+    cs <- community_stats(d)
+    # counts per unit effort, on the precise trap-night sum (cs$trap_nights is rounded)
+    tn <- sum(d$trap_effort, na.rm = TRUE)
     list(
-    cs = community_stats(d), hn = hill_numbers(d),
+    cs = cs, hn = hill_numbers(d),
+    cpue = if (tn > 0) 100 * cs$total_captures / tn else NA_real_,
+    ind_rate = if (tn > 0) 1000 * cs$individuals / tn else NA_real_,
     sp = utils::head(sp_all, 6),
     sp_counts = if (!is.null(sp_lvl) && nrow(sp_lvl)) sp_lvl$individuals[sp_lvl$individuals > 0] else numeric(0),
     all_sp = sort(unique(species_level_only(dplyr::filter(d, !is.na(.data$scientificName)))$scientificName)))
@@ -441,6 +535,11 @@ render_compare_pdf <- function(file, dA, labelA, dB, labelB) {
     # carries no p-hat to gate on), so they are never bolded as a winner
     mrow("Captures", A$cs$total_captures, B$cs$total_captures, highlight = FALSE),
     mrow("Individuals (ear-tagged)", A$cs$individuals, B$cs$individuals, highlight = FALSE),
+    # the same two counts per unit effort; still detection-dependent, so not bolded
+    mrow("Captures per 100 trap-nights", A$cpue, B$cpue, highlight = FALSE,
+         fmt = function(x) if (is.na(x)) "-" else format(round(x, 1), nsmall = 1)),
+    mrow("Individuals per 1,000 trap-nights", A$ind_rate, B$ind_rate, highlight = FALSE,
+         fmt = function(x) if (is.na(x)) "-" else format(round(x, 1), nsmall = 1)),
     mrow("Species (richness)", A$cs$species, B$cs$species, highlight = !size_mismatch),
     mrow(sprintf("Rarefied richness at n = %s", format(n_rare, big.mark = ",")), ra, rb,
          fmt = function(x) if (is.na(x)) "-" else format(round(x, 1), nsmall = 1)),
@@ -463,7 +562,7 @@ render_compare_pdf <- function(file, dA, labelA, dB, labelB) {
     y <- y + 0.24
   }
   y <- y + 0.05
-  foot <- paste0("Higher value per row in bold navy, except captures, individuals, trap-nights and recapture rate (never: they depend on detection, grid design and effort)",
+  foot <- paste0("Higher value per row in bold navy, except captures, individuals, their rates per trap-night, trap-nights and recapture rate (never: they depend on detection, grid design and effort)",
     if (size_mismatch) " and raw richness (one site has 2x or more the individuals; read the rarefied row)",
     ". Diversity is Hill numbers over distinct ear-tagged individuals.")
   y <- draw_para(foot, y, 8, PG$muted, gapAfter = 0.2)

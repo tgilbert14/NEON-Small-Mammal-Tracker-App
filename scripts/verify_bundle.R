@@ -9,7 +9,11 @@
 #   1. data/sites/*.rds  — exact expected 46-site set, every file loadable,
 #      non-empty, data-frame-shaped, and carrying the effort-contract schema.
 #   2. data/site_index.rds, data/search_index.rds, data/species_ranges.rds — each
-#      loads and has > 0 rows (these drive the map, the search tab, and ranges).
+#      loads and has > 0 rows (these drive the map, the search tab, and ranges);
+#      data/annual_signals.rds (the Atlas feed) loads, meets contract
+#      neon-annual-signals-v1 (plain data.frame, nine typed columns, note never
+#      NA, its six attributes), has two signals, one row per site-year-signal
+#      and a filled value and effort.
 #   3. manifest.json — parses as JSON; every runtime file exists and its committed
 #      checksum matches the current byte stream; R, repository snapshot, runtime
 #      roots, geospatial closure, and forbidden live-only packages match policy.
@@ -160,6 +164,56 @@ for (idx in c("data/site_index.rds", "data/search_index.rds", "data/species_rang
     note(sprintf("index has no rows: %s (nrow=%s)", idx, n %||% "NA"))
   else
     pass(sprintf("index ok: %s (%d rows)", idx, n))
+}
+# the Atlas feed: scripts/build_annual_signals.R
+SIGNAL_COLS <- c("site", "year", "signal", "value", "unit", "effort", "effort_unit", "thin", "note")
+SIGNALS <- c("mammal_cpue", "mammal_cpue_pooled")
+annual_signals_tbl <- NULL
+if (!file.exists("data/annual_signals.rds")) {
+  note("missing Atlas feed: data/annual_signals.rds (run scripts/build_annual_signals.R)")
+} else {
+  sg_raw <- tryCatch(readRDS("data/annual_signals.rds"), error = function(e) e)
+  sg <- if (inherits(sg_raw, "error")) sg_raw else as.data.frame(sg_raw)
+  if (inherits(sg, "error")) {
+    note(sprintf("data/annual_signals.rds failed to load (%s)", conditionMessage(sg)))
+  } else {
+    annual_signals_tbl <- sg
+    # contract neon-annual-signals-v1, restated here independently of the
+    # builder's own check (R/sampling_notes.R)
+    want_types <- c(site = "character", year = "integer", signal = "character", value = "numeric",
+                    unit = "character", effort = "numeric", effort_unit = "character",
+                    thin = "logical", note = "character")
+    got_types <- vapply(sg_raw, function(v) class(v)[1], character(1))
+    at <- attributes(sg_raw)
+    meta_dt <- tryCatch(substr(jsonlite::fromJSON("data/bundle_meta.json")$data_through, 1, 10),
+                        error = function(e) NA_character_)
+    one_str <- function(v) is.character(v) && length(v) == 1L && !is.na(v) && nzchar(v)
+    expect(identical(class(sg_raw), "data.frame") && identical(got_types, want_types) &&
+             !anyNA(sg$note) && identical(at$contract, "neon-annual-signals-v1") &&
+             identical(at$product, "DP1.10072.001") && one_str(at$release) &&
+             identical(at$data_through, meta_dt) && one_str(at$thin_rule) &&
+             is.character(at$signals) && setequal(names(at$signals), SIGNALS) &&
+             all(tapply(sg$unit, sg$signal, function(u) length(unique(u))) == 1L) &&
+             all(sg$effort >= 0) &&
+             !length(setdiff(names(at), c("names", "row.names", "class", "contract", "product",
+                                          "release", "data_through", "thin_rule", "signals"))),
+           sprintf("Atlas feed meets contract neon-annual-signals-v1: plain data.frame, typed columns, note never NA, one unit per signal, %s, data through %s",
+                   at$release %||% "no release", at$data_through %||% "unknown"))
+    key <- paste(sg$site, sg$year, sg$signal)
+    expect(identical(names(sg), SIGNAL_COLS) && nrow(sg) > 0L &&
+             setequal(unique(sg$signal), SIGNALS) && !anyDuplicated(key) &&
+             all(sg$site %in% EXPECTED_SITES) &&
+             !anyNA(sg$value) && all(is.finite(sg$value)) &&
+             all(is.finite(sg$effort) & sg$effort > 0) && all(sg$effort_unit == "trap-nights") &&
+             is.logical(sg$thin) && !anyNA(sg$thin) &&
+             all(!sg$thin | (!is.na(sg$note) & grepl("effort floor", sg$note, fixed = TRUE))),
+           sprintf("Atlas feed data/annual_signals.rds: %d rows, %d sites, the nine columns, both signals, filled values, a reason on every thin row",
+                   nrow(sg), length(unique(sg$site))))
+    # both signals cover the same site-years
+    a <- sort(key[sg$signal == SIGNALS[1]]); b <- sort(key[sg$signal == SIGNALS[2]])
+    expect(identical(sub(" [^ ]+$", "", a), sub(" [^ ]+$", "", b)),
+           "Atlas feed: mammal_cpue and mammal_cpue_pooled cover the same site-years")
+  }
 }
 
 # ---- 3. manifest ↔ bundle coherence -----------------------------------------
@@ -436,6 +490,40 @@ if (oracle_ok) for (code in ORACLE_SITES) {
          sprintf("%s trap-nights: oracle per-trap %.1f, with row-level unknown/double traps %.1f vs helper %.1f (shown %s)",
                  code, tn_per_trap, tn_rows, helper_tn, format(cs$trap_nights)))
 
+  # site_index and the picker's dot size: trap-nights and captures per 100
+  # trap-nights over the whole record (scripts/build_site_index.R)
+  if (!is.null(site_index) && code %in% site_index$site && "cpue" %in% names(site_index)) {
+    si <- site_index[site_index$site == code, , drop = FALSE]
+    want_cpue <- round(100 * (n_cap + anomalies) / tn_rows, 2)
+    expect(isTRUE(all.equal(si$trap_nights, tn_rows)) && isTRUE(all.equal(si$cpue, want_cpue)),
+           sprintf("%s site_index rate: %.2f captures per 100 trap-nights over %.1f (oracle %.2f over %.1f)",
+                   code, si$cpue, si$trap_nights, want_cpue, tn_rows))
+  }
+
+  # the Atlas feed's pooled yearly rate: captures (tag present) over trap-nights
+  # in each calendar year, recomputed here with the same per-trap keys as above
+  if (!is.null(annual_signals_tbl)) {
+    yr <- substr(as.character(raw$collectDate), 1L, 4L)
+    key_yr <- tapply(yr, key, function(v) v[1])
+    key_tn <- ifelse(per_key_row_level[names(key_yr)],
+                     vapply(split(weight, key), sum, numeric(1))[names(key_yr)],
+                     vapply(split(weight, key), max, numeric(1))[names(key_yr)])
+    tn_y <- tapply(key_tn, key_yr, sum)
+    cap_y <- tapply(tag_present, yr, sum)
+    yrs <- names(tn_y)[tn_y > 0]
+    # the feed stores values to 6 decimals; compared within 1e-6
+    oracle_pooled <- as.numeric(100 * cap_y[yrs] / tn_y[yrs])
+    got <- annual_signals_tbl[annual_signals_tbl$site == code &
+                                annual_signals_tbl$signal == "mammal_cpue_pooled", , drop = FALSE]
+    got_v <- stats::setNames(got$value, as.character(got$year))
+    ok <- setequal(names(got_v), yrs) &&
+      all(abs(unname(got_v[yrs]) - unname(oracle_pooled)) <= 1e-6) &&
+      all(abs(unname(stats::setNames(got$effort, as.character(got$year))[yrs]) -
+                unname(as.numeric(tn_y[yrs]))) <= 1e-6)
+    expect(ok, sprintf("%s Atlas feed mammal_cpue_pooled: %d years match captures / trap-nights by year (e.g. %s: %.2f vs oracle %.2f)",
+                       code, length(yrs), yrs[1], unname(got_v[yrs[1]]), unname(oracle_pooled[1])))
+  }
+
   # peak monthly MNKA for the site's most-captured species: per plot, an animal is
   # known alive in every sampled month from its first to its last capture there;
   # the site value is the sum over plots, the peak its maximum over months.
@@ -463,6 +551,29 @@ if (oracle_ok) for (code in ORACLE_SITES) {
   expect(helper_peak == peak_all,
          sprintf("%s peak monthly MNKA (%s): oracle %d (marked tags only %d) vs mnka_series %d",
                  code, top, as.integer(peak_all), as.integer(peak_marked), as.integer(helper_peak)))
+}
+
+# The grid-size break the app marks (grid_design_breaks(), stored in site_index):
+# SRER's grids went from 100 traps to 49 in May 2017 (NEON user guide rev. H
+# §3.3), so the records must still show it there. A break measured at any other
+# site is shown in the app as "measured from the NEON records"; it is listed here
+# for a person to check against NEON's notes, and does not fail the run.
+if (!is.null(site_index) && "grid_break" %in% names(site_index)) {
+  srer <- site_index[site_index$site == "SRER", , drop = FALSE]
+  expect(nrow(srer) == 1L && identical(srer$grid_break, "2017-05") &&
+           isTRUE(srer$traps_before > 90) && isTRUE(srer$traps_after < 55),
+         sprintf("SRER grid-size break measured at %s (%s to %s traps per grid-night; NEON: 100 to 49 in May 2017)",
+                 if (nrow(srer)) srer$grid_break else "none",
+                 if (nrow(srer)) format(srer$traps_before) else "-",
+                 if (nrow(srer)) format(srer$traps_after) else "-"))
+  other <- site_index[!is.na(site_index$grid_break) & site_index$site != "SRER", , drop = FALSE]
+  if (nrow(other))
+    info(sprintf("grid-size break(s) measured with no NEON design note (the app labels them as measured): %s",
+                 paste(sprintf("%s %s (%s to %s traps)", other$site, other$grid_break,
+                               other$traps_before, other$traps_after), collapse = ", ")))
+  else pass("no grid-size break at any site other than SRER")
+} else if (!is.null(site_index)) {
+  note("data/site_index.rds has no grid_break column (rebuild it with scripts/build_site_index.R)")
 }
 
 # ---- 7. provenance files and bundle schema ----------------------------------

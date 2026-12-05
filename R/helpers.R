@@ -1512,6 +1512,153 @@ insert_gap_breaks <- function(df, max_gap_months = 2L, group = "plotID",
   res
 }
 
+# ---------------------------------------------------------------------------
+# Sampling effort: traps per grid-night, grid-size design breaks, the floor.
+#
+# A grid-night is one plot trapped on one date. Its trap count is the number of
+# distinct canonical coordinates (A1-J10) with trap_effort > 0, so a trap set
+# once counts once whatever the record shape: SRER logged 100 rows per night
+# through 2020 (51 of them "not set" after May 2017) and 49 rows from 2021, and
+# both read 49 here. Placeholder coordinates (AX, X5, XX) name no station and
+# are left out of the count; their effort still counts in trap_effort.
+# ---------------------------------------------------------------------------
+EFFORT_FLOOR_MONTHS <- 3L     # a site-year needs this many trapped months ...
+EFFORT_FLOOR_TN <- 300        # ... and this many trap-nights (annual_cpue_index defaults)
+GRID_BREAK_REL <- 0.25        # a plot's median traps per grid-night must move by more than 25%
+GRID_BREAK_MIN_NIGHTS <- 6L   # trapped nights needed on each side of a plot's split
+
+grid_night_traps <- function(d) {
+  empty <- data.frame(plotID = character(), date = as.Date(character()),
+                      traps = integer(), stringsAsFactors = FALSE)
+  need <- c("plotID", "date", "trapCoordinate", "trap_effort")
+  if (is.null(d) || !nrow(d) || !all(need %in% names(d))) return(empty)
+  e <- suppressWarnings(as.numeric(d$trap_effort))
+  coord <- as.character(d$trapCoordinate)
+  ok <- !is.na(d$plotID) & !is.na(d$date) & is.finite(e) & e > 0 &
+    !is.na(coord) & grepl(MAM_GRID_COORDINATE_RE, coord, perl = TRUE)
+  if (!any(ok)) return(empty)
+  x <- unique(data.frame(plotID = as.character(d$plotID[ok]), date = d$date[ok],
+                         coord = coord[ok], stringsAsFactors = FALSE))
+  out <- stats::aggregate(list(traps = x$coord), by = list(plotID = x$plotID, date = x$date),
+                          FUN = length)
+  out <- out[order(out$plotID, out$date), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# The split of one plot's nightly trap counts (in date order) that minimises the
+# summed absolute deviation from each side's median, with at least `min_n`
+# nights on each side. Returns the index of the last night before the split.
+.l1_split <- function(x, min_n) {
+  n <- length(x)
+  ss <- seq.int(min_n, n - min_n)
+  cost <- vapply(ss, function(s) {
+    b <- x[seq_len(s)]; a <- x[(s + 1L):n]
+    sum(abs(b - stats::median(b))) + sum(abs(a - stats::median(a)))
+  }, numeric(1))
+  ss[which.min(cost)]
+}
+
+# Grid-size design breaks at one site. For each plot with at least
+# 2 * min_nights trapped nights, split its nightly trap counts where the two
+# sides differ most (.l1_split); the plot breaks when the median moves by more
+# than `rel`. The site breaks when at least half the tested plots break in the
+# same direction within a year of each other; the break month is the earliest
+# such plot's first night after its split. One break per site at most. Returns
+# date (first of the month), ym, traps_before / traps_after (median traps per
+# grid-night over all plots on each side), plots (that broke), plots_tested.
+# Measured on the 46 committed bundles: SRER May 2017 (96 -> 47 traps, 6 of 6
+# plots), no other site (largest plot change elsewhere 22%, UNDE_012).
+grid_design_breaks <- function(d, rel = GRID_BREAK_REL, min_nights = GRID_BREAK_MIN_NIGHTS) {
+  empty <- data.frame(date = as.Date(character()), ym = character(),
+                      traps_before = numeric(), traps_after = numeric(),
+                      plots = integer(), plots_tested = integer(), stringsAsFactors = FALSE)
+  gn <- grid_night_traps(d)
+  if (!nrow(gn)) return(empty)
+  per_plot <- lapply(split(gn, gn$plotID), function(g) {
+    g <- g[order(g$date), , drop = FALSE]
+    n <- nrow(g)
+    if (n < 2L * min_nights) return(NULL)
+    s <- .l1_split(g$traps, min_nights)
+    b <- stats::median(g$traps[seq_len(s)]); a <- stats::median(g$traps[(s + 1L):n])
+    data.frame(plotID = g$plotID[1], date = g$date[s + 1L], before = b, after = a,
+               change = if (b > 0) (a - b) / b else NA_real_, stringsAsFactors = FALSE)
+  })
+  pp <- do.call(rbind, per_plot)
+  if (is.null(pp) || !nrow(pp)) return(empty)
+  tested <- nrow(pp)
+  hit <- pp[is.finite(pp$change) & abs(pp$change) > rel, , drop = FALSE]
+  if (!nrow(hit)) return(empty)
+  dir <- sign(stats::median(hit$change))
+  hit <- hit[sign(hit$change) == dir, , drop = FALSE]
+  mid <- stats::median(as.numeric(hit$date))
+  hit <- hit[abs(as.numeric(hit$date) - mid) <= 366, , drop = FALSE]
+  if (nrow(hit) * 2L < tested) return(empty)
+  first <- min(hit$date)
+  month <- as.Date(format(first, "%Y-%m-01"))
+  data.frame(date = month, ym = format(month, "%Y-%m"),
+             traps_before = stats::median(gn$traps[gn$date < first]),
+             traps_after = stats::median(gn$traps[gn$date >= first]),
+             plots = nrow(hit), plots_tested = tested, stringsAsFactors = FALSE)
+}
+
+# Captures per 100 trap-nights by species and month (the Community tab's
+# captures-over-time chart). Scope = every plot, or one plot. Effort is the
+# summed trap_effort of EVERY row in the scope that month, not only the capture
+# rows, so the denominator is never conditioned on the species; months with no
+# trap-nights in the scope are dropped. Species with fewer than `min_caps`
+# captures in the scope are left out (the chart's legend rule); each kept
+# species has a row for every trapped month, zero captures included. Returns
+# scientificName, ym, date, captures, trap_nights, cpue.
+species_cpue_series <- function(d, plot = NULL, min_caps = 5L) {
+  if (is.null(d) || !nrow(d)) return(NULL)
+  s <- d[!is.na(d$ym) & !is.na(d$plotID), , drop = FALSE]
+  if (!is.null(plot)) s <- s[s$plotID %in% plot, , drop = FALSE]
+  if (!nrow(s)) return(NULL)
+  e <- suppressWarnings(as.numeric(s$trap_effort)); e[!is.finite(e)] <- 0
+  eff <- stats::aggregate(list(trap_nights = e), by = list(ym = s$ym), FUN = sum)
+  eff <- eff[eff$trap_nights > 0, , drop = FALSE]
+  caps <- s[s$is_capture %in% TRUE & !is.na(s$scientificName), , drop = FALSE]
+  if (!nrow(eff) || !nrow(caps)) return(NULL)
+  tot <- table(caps$scientificName)
+  keep <- names(tot)[tot >= min_caps]
+  if (!length(keep)) keep <- names(tot)
+  cnt <- stats::aggregate(list(captures = rep(1L, nrow(caps))),
+                          by = list(scientificName = caps$scientificName, ym = caps$ym), FUN = sum)
+  grid <- expand.grid(scientificName = sort(keep), ym = eff$ym, stringsAsFactors = FALSE)
+  out <- merge(merge(grid, eff, by = "ym"), cnt, by = c("scientificName", "ym"), all.x = TRUE)
+  out$captures[is.na(out$captures)] <- 0L
+  out$cpue <- 100 * out$captures / out$trap_nights
+  out$date <- as.Date(paste0(out$ym, "-01"))
+  out <- out[order(out$scientificName, out$date),
+             c("scientificName", "ym", "date", "captures", "trap_nights", "cpue"), drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# Site-wide MNKA per trapped grid each month: the per-plot MNKA summed over the
+# plots trapped that month, divided by how many plots were trapped. A month that
+# trapped 8 grids and one that trapped 6 then read on the same scale; the sum
+# stays alongside as mnka_sum. Input is mnka_series() output.
+mnka_per_grid <- function(mn) {
+  if (is.null(mn) || !nrow(mn))
+    return(data.frame(ym = character(), date = as.Date(character()), mnka_per_grid = numeric(),
+                      mnka_sum = numeric(), n_plots = integer(), captures = numeric(),
+                      trap_nights = numeric(), stringsAsFactors = FALSE))
+  out <- mn %>% dplyr::group_by(.data$ym) %>%
+    dplyr::summarise(
+      # per-grid value first, from the column values (suite lint L13)
+      mnka_per_grid = sum(.data$mnka) / dplyr::n_distinct(.data$plotID),
+      mnka_sum = sum(.data$mnka),
+      n_plots = dplyr::n_distinct(.data$plotID),
+      captures = sum(.data$captures),
+      trap_nights = sum(.data$trap_nights),
+      .groups = "drop") %>%
+    dplyr::mutate(date = as.Date(paste0(.data$ym, "-01"))) %>%
+    dplyr::arrange(.data$date)
+  as.data.frame(out[, c("ym", "date", "mnka_per_grid", "mnka_sum", "n_plots", "captures", "trap_nights")])
+}
+
 # Keep only confirmed SPECIES-level identifications — drop genus-only "X sp."
 # and ambiguous "A/B" records so an unidentified "Rodentia sp." isn't counted as
 # its own species. This matters most for Chao1 (which scales with the singleton
@@ -1934,12 +2081,15 @@ bout_closed_capture <- function(d) {
 # `design_break` marks a month whose modal nights per bout (`k_mode`, the most
 # frequent k among its estimable bouts, ties to the larger k) differs from the
 # previous estimable month (e.g. NEON moving grids from 3 nights to 1): the
-# line breaks where nights per bout change. A change in how many grids, or which
-# grids, were estimable is not a break, since the per-grid mean keeps those
-# months comparable (`n_grids` and `grids` record them).
+# line breaks where nights per bout change. It is also set (with `grid_break`)
+# on the first month at or after a grid-size break (`grid_breaks`, dates; by
+# default grid_design_breaks(d): SRER's 100-trap grids became 49-trap grids in
+# May 2017). A change in how many grids, or which grids, were estimable is not
+# a break, since the per-grid mean keeps those months comparable (`n_grids` and
+# `grids` record them).
 # Only months with at least one estimable bout get an abundance; others stay
 # index-only.
-closed_capture_series <- function(d, bouts = NULL) {
+closed_capture_series <- function(d, bouts = NULL, grid_breaks = NULL) {
   if (is.null(bouts)) bouts <- bout_closed_capture(d)
   if (is.null(bouts) || nrow(bouts) == 0) return(NULL)
   est <- dplyr::filter(bouts, .data$status %in% c("ok", "low-precision", "detection near-complete"),
@@ -2016,12 +2166,37 @@ closed_capture_series <- function(d, bouts = NULL) {
   series$lo <- pmax(series$lo, series$mnka)
   series$bout_lo <- series$bout_hi <- series$hi_fin_mean <- NULL
   series$design_break <- c(FALSE, series$k_mode[-1] != series$k_mode[-nrow(series)])
+  # A grid-size change also breaks the line: the first month on or after each
+  # break (grid_design_breaks(); the caller may pass the site's break dates so a
+  # short window still knows them), when the series has a month before it too.
+  # Per-grid N-hat on a 100-trap and a 49-trap grid are not comparable.
+  gb <- if (is.null(grid_breaks)) grid_design_breaks(d)$date else as.Date(grid_breaks)
+  series$grid_break <- FALSE
+  for (bd in as.list(gb[!is.na(gb)])) {
+    i <- which(series$date >= bd)[1]
+    if (!is.na(i) && i > 1L) series$grid_break[i] <- TRUE
+  }
+  series$design_break <- series$design_break | series$grid_break
   list(series = series, n_bouts = nrow(bouts), n_single = n_single,
        n_estimable = nrow(est),
        mean_p = round(stats::weighted.mean(est$p, est$k * est$N_marked), 3),
        mean_detect = round(stats::weighted.mean(pmin(est$mnka / est$N, 1), est$N), 3),
        n_unmarked_total = n_unmarked_total, n_dead_total = n_dead_total,
        n_clamped = n_clamped, n_incomplete = n_incomplete)
+}
+
+# Mean N-hat per grid-month over one grid design: the mean of the monthly N-hat
+# in a closed_capture_series() result, from `from` (the site's last grid-size
+# break, a Date) on, or over every month when `from` is NA. Rounded to a whole
+# animal. The Compare panel's "Mean N-hat per grid-month" row; per-grid N-hat on
+# a 100-trap and a 49-trap grid are not comparable (SRER before and after May
+# 2017: 89 in 2016, 40 from May 2017 on).
+mean_nhat_one_design <- function(cc, from = as.Date(NA)) {
+  if (is.null(cc) || is.null(cc$series) || !nrow(cc$series)) return(NA_real_)
+  s <- cc$series
+  if (length(from) == 1L && !is.na(from)) s <- s[s$date >= as.Date(from), , drop = FALSE]
+  if (!nrow(s) || all(is.na(s$N))) return(NA_real_)
+  round(mean(s$N, na.rm = TRUE))
 }
 
 # Reproductive activity per row (adults): scrotal males / pregnant-or-lactating

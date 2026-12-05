@@ -3103,6 +3103,9 @@
     "data-sample/jorn_2017_2021.rds": {
       "checksum": "f0421a06c558a7774fcd33f10fd033ef"
     },
+    "data/annual_signals.rds": {
+      "checksum": "b5ec6abddda2320b88c3727c5c7786bc"
+    },
     "data/bundle_meta.json": {
       "checksum": "659f00196f6967192edbb83fd17f5abd"
     },
@@ -3248,10 +3251,10 @@
       "checksum": "ad230be35107eeb51a3395f417b2e5e7"
     },
     "data/search_index.rds": {
-      "checksum": "9184cf6e8a1bc0dc27478bc2fa9532de"
+      "checksum": "6794ace0a531dba07a7e6e739148ae36"
     },
     "data/site_index.rds": {
-      "checksum": "1606bb4c184315763f776733b390f16b"
+      "checksum": "31d9d7c0675925bfd50fa8015aee44ce"
     },
     "data/sites/ABBY.rds": {
       "checksum": "130efb8119f557302c627086ab5db57d"
@@ -3392,16 +3395,19 @@
       "checksum": "d71c0a318c89e8ac6e70058c92847510"
     },
     "data/species_ranges.rds": {
-      "checksum": "3ea32adb6be028dc1dff5d1a2a1f9371"
+      "checksum": "efd84dc4d1aa355872406cb7cbe15587"
     },
     "global.R": {
-      "checksum": "b19388599aeb4c710c0b653db6b40222"
+      "checksum": "6b396a4dbcd0cf2763e66e0a1cb592d4"
     },
     "R/helpers.R": {
-      "checksum": "0c1d5d4fd07e7580940b4d3ec0294558"
+      "checksum": "3ecc6731e7625364491374fa984ed09d"
     },
     "R/report_pdf.R": {
-      "checksum": "804764f3c11c1ff146f19aaf537c00a5"
+      "checksum": "606b49c523286679bd117025b1b96feb"
+    },
+    "R/sampling_notes.R": {
+      "checksum": "118cfcc5f548c2df58251d383e1015be"
     },
     "R/seasonal_env.R": {
       "checksum": "264bfbb278c777b997a932fa979083a1"
@@ -3410,10 +3416,10 @@
       "checksum": "9336d112293f9e6daadf0cb5aa5657f4"
     },
     "server.R": {
-      "checksum": "f748f03981471b1f3568b4fa655bd849"
+      "checksum": "3c01a82f0ea5f563239a776360d45b92"
     },
     "ui.R": {
-      "checksum": "4a6396ac6c251c7e46b3f7402aaf709f"
+      "checksum": "45047c3a0756cdc37f39f865e724d4ee"
     },
     "www/app.js": {
       "checksum": "ac7ade59cb3c33627141992fabe1bd6f"

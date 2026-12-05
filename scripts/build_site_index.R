@@ -2,10 +2,11 @@
 # build_site_index.R — precompute the national site-picker map's data.
 #
 # Reads every bundled site (data/sites/<SITE>.rds), computes the headline
-# numbers the picker map needs (captures, individuals, species richness, the
-# most-caught species + its ecological group/emoji, year span), and writes one
-# tidy table to data/site_index.rds. The app loads THAT at startup — instant,
-# no per-bundle scan on boot.
+# numbers the picker map needs (captures, individuals, trap-nights, captures per
+# 100 trap-nights, species richness, the most-caught species + its ecological
+# group/emoji, year span, and any grid-size break), and writes one tidy table to
+# data/site_index.rds. The app loads THAT at startup — instant, no per-bundle
+# scan on boot.
 #
 # Re-run after refresh_data.R changes the bundles:
 #   "C:\Program Files\R\R-4.3.1\bin\Rscript.exe" scripts/build_site_index.R
@@ -32,6 +33,18 @@ rows <- lapply(files, function(f) {
   caps <- d[!is.na(d$tagID), , drop = FALSE]
   n_cap <- nrow(caps)
   if (n_cap == 0) return(NULL)
+  cl <- tryCatch(clean_mam(d), error = function(e) NULL)
+
+  # effort over the whole bundled record: trap-nights (clean_mam's trap_effort,
+  # the same sum community_stats() shows) and captures per 100 trap-nights, the
+  # rate the picker sizes its dots by
+  tn <- if (is.null(cl)) NA_real_ else sum(cl$trap_effort, na.rm = TRUE)
+  # a grid-size change found in the records (grid_design_breaks(): traps set per
+  # grid-night; SRER's 100 -> 49 in May 2017). The app marks it and keeps the
+  # per-grid averages on one design; NA where the grid never changed.
+  gb <- if (is.null(cl)) grid_design_breaks(NULL) else
+    tryCatch(grid_design_breaks(cl), error = function(e) grid_design_breaks(NULL))
+  gb_last <- if (nrow(gb)) gb[nrow(gb), , drop = FALSE] else NULL
 
   # mean per-night detection probability (p̂) across this site's estimable
   # closed-capture bouts — the SAME number the detection card shows as
@@ -39,8 +52,9 @@ rows <- lapply(files, function(f) {
   # runs (clean_mam -> closed_capture_series), so the picker can promote
   # cross-site detection completeness without re-scanning a bundle on boot.
   # NA where no bout is estimable (all single-night / too few recaptures).
-  mean_p <- tryCatch(closed_capture_series(clean_mam(d))$mean_p,
-                     error = function(e) NA_real_)
+  mean_p <- if (is.null(cl)) NA_real_ else
+    tryCatch(closed_capture_series(cl, grid_breaks = gb$date)$mean_p,
+             error = function(e) NA_real_)
   if (is.null(mean_p) || length(mean_p) != 1) mean_p <- NA_real_
 
   # species-level only (drop genus-only "X sp." / ambiguous "A/B") so richness
@@ -64,8 +78,13 @@ rows <- lapply(files, function(f) {
     bio         = if (nrow(meta)) meta$bio[1]    else NA_character_,
     captures    = n_cap,
     individuals = length(unique(caps$tagID[mam_tag_marked(caps$tagID)])),  # real ear tags only
+    trap_nights = tn,
+    cpue        = if (is.finite(tn) && tn > 0) round(100 * n_cap / tn, 2) else NA_real_,
     species     = length(unique(caps_sp$scientificName)),
     mean_p      = mean_p,
+    grid_break  = if (is.null(gb_last)) NA_character_ else gb_last$ym,
+    traps_before = if (is.null(gb_last)) NA_real_ else as.numeric(gb_last$traps_before),
+    traps_after  = if (is.null(gb_last)) NA_real_ else as.numeric(gb_last$traps_after),
     top_species = top_sp %||% NA_character_,
     top_caps    = if (length(sp_tab)) as.integer(sp_tab[1]) else NA_integer_,
     nickname    = species_nickname(top_sp) %||% NA_character_,
@@ -85,15 +104,19 @@ saveRDS(idx, "data/site_index.rds", compress = "xz")
 cat(sprintf("Wrote data/site_index.rds: %d sites, %s captures total, %d species groups.\n",
             nrow(idx), format(sum(idx$captures), big.mark = ","),
             length(unique(idx$group_key))))
-print(idx[, c("site","captures","species","mean_p","top_species","group_label")], n = nrow(idx))
+print(idx[, c("site","captures","trap_nights","cpue","species","mean_p","grid_break","top_species")], n = nrow(idx))
 
 # ---------------------------------------------------------------------------
 # species_ranges.rds — the national "where does each species live?" map data.
 # One row per (scientificName × site) with captures > 0: site coords + per-site
 # abundance + the species' family group. Tiny (~1k rows); the range explorer on
-# the landing reads it directly.
+# the landing reads it directly. trap_nights is the site's whole bundled record
+# (the same value site_index carries), and ind_per_1k_tn = individuals per 1,000
+# of those trap-nights: the rate the range map sizes and ranks sites by, since a
+# site trapped more often catches more of every species.
 # ---------------------------------------------------------------------------
 cat("\nBuilding species ranges...\n")
+site_tn <- stats::setNames(idx$trap_nights, idx$site)
 rng_rows <- lapply(files, function(f) {
   code <- sub("\\.rds$", "", basename(f))
   d <- tryCatch(tibble::as_tibble(readRDS(f)), error = function(e) NULL)
@@ -102,11 +125,14 @@ rng_rows <- lapply(files, function(f) {
   caps <- species_level_only(caps)               # species-level IDs only (shared helper)
   if (nrow(caps) == 0) return(NULL)
   meta <- neon_sites[neon_sites$site == code, ]
+  tn <- if (code %in% names(site_tn)) unname(site_tn[[code]]) else NA_real_
   caps %>%
     dplyr::group_by(scientificName) %>%
     dplyr::summarise(individuals = dplyr::n_distinct(tagID[mam_tag_marked(tagID)]),  # real ear tags
                      captures = dplyr::n(), .groups = "drop") %>%
-    dplyr::mutate(site = code,
+    dplyr::mutate(trap_nights = tn,
+                  ind_per_1k_tn = if (is.finite(tn) && tn > 0) round(1000 * .data$individuals / tn, 2) else NA_real_,
+                  site = code,
                   name  = if (nrow(meta)) meta$name[1]  else code,
                   state = if (nrow(meta)) meta$state[1] else NA_character_,
                   lat   = if (nrow(meta)) meta$lat[1]   else NA_real_,

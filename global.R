@@ -75,6 +75,7 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
 source("R/site_metadata.R", local = FALSE)
 source("R/helpers.R", local = FALSE)
 source("R/seasonal_env.R", local = FALSE)   # the cascade's seasonal-aggregate driver read
+source("R/sampling_notes.R", local = FALSE) # how each site was sampled: notes, effort, chart marks
 
 # ---- NEON data product ----------------------------------------------------
 NEON_DPID <- "DP1.10072.001"   # Small mammal box trapping
@@ -555,6 +556,17 @@ insight_banner <- function(icon, ..., tone = "navy") {
 chart_caption <- function(...) {
   div(class = "chart-caption", bsicons::bs_icon("card-text"),
     tags$span(class = "cc-text", ...))
+}
+
+# The link that ends every effort-sensitive chart's caption. It opens the one
+# "How this site was sampled" view (server.R: sampling_how_modal(), yearly effort
+# measured from the records plus the site's dated notes from R/sampling_notes.R)
+# through the delegated data-smt-input handler in www/app.js; the nonce makes a
+# second click on the same link fire again.
+sampling_link <- function() {
+  tags$a(href = "#", class = "sampling-how",
+         `data-smt-input` = "samplingHow", `data-smt-nonce` = "1",
+         "How this site was sampled")
 }
 
 # A clean tinted pill/badge (rarity & chonk tags). Auto-picks DARK text on a bright
