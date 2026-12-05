@@ -4,6 +4,8 @@
 #   down            open the outage issue, or add a comment if it is open
 #   up              close the outage issue if one is open
 #   refresh-merged  close the "refresh ready" issue once its candidate is merged
+# OUTAGE_ISSUE_TITLE is matched exactly. REVIEW_ISSUE_TITLE is the start of the
+# title, because some apps add the row count and date after it.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 : "${OUTAGE_ISSUE_TITLE:?set in ci/app.conf}"
 sha="${GITHUB_SHA:-$(git rev-parse HEAD)}"
@@ -39,10 +41,11 @@ case "${1:-}" in
       echo "Refresh candidate ${head} is not part of ${sha}; leaving its issue open."
       exit 0
     fi
-    number=$(open_issue "$REVIEW_ISSUE_TITLE")
-    if [[ -n "$number" ]]; then
+    gh issue list --state open --limit 50 --json number,title \
+      --jq "map(select(.title | startswith(\"${REVIEW_ISSUE_TITLE}\"))) | .[].number" |
+    while read -r number; do
       gh issue close "$number" --comment "Refresh candidate ${head} was merged at ${sha}. Run: ${run_url}"
-    fi
+    done
     ;;
   *)
     echo "usage: ci/live-issue.sh down | up | refresh-merged" >&2

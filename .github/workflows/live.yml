@@ -19,7 +19,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       issues: write
@@ -36,6 +36,10 @@ jobs:
           persist-credentials: false
 
       - name: Wait for Connect to serve this commit
+        # A limit on the step, shorter than the job's: a step that runs out of
+        # time fails, so the outage issue below still opens. A job that runs
+        # out of time is cancelled and opens nothing.
+        timeout-minutes: 50
         run: bash ci/live.sh
 
       - name: Open or update the outage issue
