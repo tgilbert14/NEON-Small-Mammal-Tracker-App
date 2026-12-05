@@ -135,6 +135,10 @@ jobs:
         with:
           r-version: '4.5.2'
           use-public-rspm: false
+          # Resolve every package from the dated snapshot only. Without this,
+          # setup-r adds a moving CRAN mirror and pak takes the newest version
+          # of any unpinned direct package (shiny 1.15.0, 2026-11-20).
+          cran: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
 
       # rsconnect is a BUILD-TIME tool: scripts/write_manifest.R calls
       # rsconnect::writeManifest(). It is pruned out of the final manifest by the
@@ -161,7 +165,7 @@ jobs:
             url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/sp_2.2-1.tar.gz
           pak-version: stable
           dependencies: '"hard"'
-          cache-version: small-mammal-refresh-geo-closure-v5
+          cache-version: small-mammal-refresh-geo-closure-v6
           cache: always
           install-pandoc: 'false'
           install-quarto: 'false'

@@ -3,7 +3,7 @@ import fs from "node:fs";
 const PINNED_SETUP_R_DEPS =
   "r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6";
 const PINNED_BSLIB = "bslib@0.11.0";
-const SHARED_CACHE_VERSION = "small-mammal-geo-closure-v5";
+const SHARED_CACHE_VERSION = "small-mammal-geo-closure-v6";
 
 function fail(message) {
   throw new Error(`Workflow runtime-budget contract failed: ${message}`);
@@ -91,7 +91,7 @@ if (refreshBudget.extended < refreshBudget.fallback || refreshBudget.extended > 
 
 requireCachedClosure(ci, "contracts", SHARED_CACHE_VERSION);
 requireCachedClosure(regeneration, "generate", SHARED_CACHE_VERSION);
-requireCachedClosure(refresh, "build_candidate", "small-mammal-refresh-geo-closure-v5");
+requireCachedClosure(refresh, "build_candidate", "small-mammal-refresh-geo-closure-v6");
 
 console.log(
   "Workflow runtime-budget contract passed: 100-minute PR/regeneration budgets, pinned bslib, and rolled exact-closure caches.",
