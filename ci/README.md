@@ -43,8 +43,11 @@ publishes, they will not. Fix it yourself, with no R needed:
 
 ```sh
 node ci/manifest.mjs fix
-git add manifest.json
+git add -u
 ```
+
+If this app keeps a release receipt or stamp, `fix` rewrites that first (the `PRE_FIX` line in
+`ci/app.conf`), so it is still one command.
 
 **Do the package records match what CI installs?** CI installs the packages in `ci/packages.txt`
 from the dated snapshot in `ci/app.conf`, builds a manifest from them, and compares package names,
@@ -69,6 +72,10 @@ Everything else under `ci/`, and `check.yml` and `live.yml`, is the same in ever
 the suite template and sync them; do not edit one repo's copy.
 
 ## When `live` fails
+
+`live` runs only after a push, and neither it nor `check` has a schedule: GitHub switches off a
+workflow that has a schedule after 60 days without repository activity, and the push runs would stop
+with it. Between merges the suite's uptime monitor watches the published app.
 
 It opens an issue named in `ci/app.conf` and comments on it for each later failure. The usual causes
 are a Connect build that is still running (re-run the workflow) or a build that failed (open the
