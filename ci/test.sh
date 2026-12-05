@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# This app's own tests. check.yml runs this after the packages are installed;
+# run it yourself with `bash ci/test.sh` before you push.
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+# The browser and the server must agree on message names, and the cover page
+# and in-app landing must keep their agreed content.
+node scripts/check_custom_message_handlers.mjs
+node scripts/check_cover.mjs
+node scripts/check_in_app_landing.mjs
+
+# The numbers: helper maths, provenance rules, and the server's outputs.
+Rscript --vanilla scripts/test_helpers.R
+Rscript --vanilla scripts/test_provenance.R
+Rscript --vanilla scripts/test_server.R
+
+# The committed search and site indexes must be what the committed site
+# bundles produce.
+Rscript --vanilla scripts/check_index_drift.R
+
+# Every site bundle has the schema and provenance the app expects.
+Rscript --vanilla scripts/verify_bundle.R

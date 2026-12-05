@@ -1,0 +1,32 @@
+# R packages the check installs, one per line, all from the dated snapshot in
+# ci/app.conf. A url:: line installs that exact source tarball.
+#
+# The geospatial packages are pinned as source tarballs because Connect builds
+# them against Ubuntu jammy's GDAL 3.4.1: terra 1.8-50 is the last release
+# that compiles there, and the rest are the versions proven beside it.
+shiny
+bslib@0.11.0
+bsicons
+dplyr
+tidyr
+stringr
+tibble
+leaflet
+DT
+shinyjs
+shinycssloaders
+RColorBrewer
+htmltools
+ggplot2
+jsonlite
+rsconnect
+cpp11
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/plotly_4.12.0.tar.gz
+url::https://cran.r-project.org/src/contrib/Archive/terra/terra_1.8-50.tar.gz
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/sf_1.1-1.tar.gz
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/s2_1.1.11.tar.gz
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/units_1.0-1.tar.gz
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/wk_0.9.5.tar.gz
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/classInt_0.4-11.tar.gz
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/raster_3.6-32.tar.gz
+url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/sp_2.2-1.tar.gz

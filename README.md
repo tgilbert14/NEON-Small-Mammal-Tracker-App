@@ -271,15 +271,14 @@ optional and only needed for the live-fetch toggle (`install.packages("neonUtili
 app runs from the committed bundles. The app opens to the national site-picker map; pick a site to
 load it.
 
-The contract checks CI runs on every pull request also run locally:
+Before you push, run the same checks CI runs:
 
 ```sh
-Rscript --vanilla scripts/test_helpers.R
-Rscript --vanilla scripts/test_server.R
-Rscript --vanilla scripts/test_provenance.R
-Rscript --vanilla scripts/test_producer.R
-node scripts/check_cover.mjs && node scripts/check_in_app_landing.mjs
+bash ci/local.sh
 ```
+
+If you changed a file the app publishes, `node ci/manifest.mjs fix` updates its checksum in
+`manifest.json`. [`ci/README.md`](ci/README.md) explains each step.
 
 ## How it refreshes and deploys
 
@@ -296,8 +295,9 @@ The Connect manifest is generated under pinned R 4.5.2 with a dated Posit snapsh
 eight-package CRAN geospatial closure (terra stays at 1.8-50 so it compiles on Connect's GDAL). The
 writer verifies the versions and repository lanes; it never fabricates versions after generation.
 Heavy live-fetch packages (`neonUtilities`, `arrow`) stay out of the runtime manifest. Publication to
-`main` triggers semantic checks against both the Connect app and the Pages landing; a failure opens or
-updates a production-outage issue. No workflow reads shinyapps secrets; the three legacy `SHINYAPPS_*`
+`main` runs the `live` workflow, which waits until the Connect app serves that commit and checks the
+Pages landing; a failure opens or updates a production-outage issue. Every pull request has to pass
+one workflow, `check` ([`ci/README.md`](ci/README.md)). No workflow reads shinyapps secrets; the three legacy `SHINYAPPS_*`
 repository secrets are unused and are for the owner to delete. See **[DEPLOY.md](DEPLOY.md)** and
 **[the evidence handoff](docs/BUILD-TEST-HANDOFF.md)**.
 
@@ -325,7 +325,8 @@ scripts/build_site_index.R  rebuild the picker and species-range indexes
 scripts/write_manifest.R    regenerate manifest.json for Connect Cloud (lean, bundle-only)
 scripts/verify_bundle.R     exact site, schema, index, checksum and package release gates
 scripts/test_*.R            fail-closed contract tests (helpers, server, provenance, producer)
-scripts/check_*.mjs         cover, landing, message-handler and workflow-budget contracts
+scripts/check_*.mjs         cover, landing and message-handler contracts
+ci/                         what the check and live workflows run (see ci/README.md)
 assets/                     README screenshots
 docs/                       Pages cover, social card, playbook, status and evidence records
 DEPLOY.md                   deploy runbook (Connect Cloud, shinylive notes, Pages)
