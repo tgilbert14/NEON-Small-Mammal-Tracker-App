@@ -643,7 +643,7 @@ check(identical(ai$year, c(2020L, 2021L)) && all(ai$index == 0) && identical(ai$
 # year labels on the driver scatter: two points on top of each other take
 # different sides, and a lone point keeps the top
 lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
-check(lp[1] != lp[2] && length(unique(label_positions(c(1, 1.01, 1.02), c(5, 5, 5)))) == 3L &&
+check(lp[1] != lp[2] && length(unique(label_positions(c(100, 101, 102, 0, 200), c(5, 5, 5, 0, 10))[1:3])) == 3L &&
         identical(label_positions(10, 3), "top center"),
       "label_positions puts the years of close points on different sides")
 

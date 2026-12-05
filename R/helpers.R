@@ -2736,7 +2736,9 @@ label_positions <- function(x, y, w = 0.13, h = 0.09) {
   nx <- (x - min(x)) / max(diff(range(x)), 1e-9); ny <- (y - min(y)) / max(diff(range(y)), 1e-9)
   side <- c("top center", "bottom center", "middle right", "middle left")
   off <- list(c(0, h), c(0, -h), c(w / 2 + 0.03, 0), c(-w / 2 - 0.03, 0))
-  hit <- function(cx, cy, bx, by, bw = w, bh = h) abs(cx - bx) < (w + bw) / 2 & abs(cy - by) < (h + bh) / 2
+  # a label's text is a little shorter than the step that lifts it off its point
+  th <- 0.8 * h
+  hit <- function(cx, cy, bx, by, bw = w, bh = th) abs(cx - bx) < (w + bw) / 2 & abs(cy - by) < (th + bh) / 2
   out <- character(n); lx <- ly <- rep(NA_real_, n)
   for (i in order(-ny, nx)) {
     cost <- vapply(seq_along(side), function(k) {
