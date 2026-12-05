@@ -311,7 +311,8 @@ server <- function(input, output, session) {
     # guard below never sees logical(0) ("argument is of length zero").
     mr <- tryCatch(env_corr_scan(d, rv$env, "precip")$r, error = function(e) NA_real_)
     if (is.null(mr) || length(mr) != 1L) mr <- NA_real_
-    pstr <- if (is.finite(L$p)) sprintf("p = %.2f", L$p) else sprintf("%d yrs, too few for a p", L$n)
+    # the year count sits in the span beside this one, so the fallback does not repeat it
+    pstr <- if (is.finite(L$p)) sprintf("p = %.2f", L$p) else "too few for a p-value"
     div(class = paste("ec ec-seasonal", rail),
       style = "margin-top:14px;",
       eyebrow,
