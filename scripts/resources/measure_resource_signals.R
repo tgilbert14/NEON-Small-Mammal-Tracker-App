@@ -302,11 +302,23 @@ range_stats <- function(tab) {
 pull <- function(dp, site, cache) {
   f <- file.path(cache, sprintf("%s_%s.rds", dp, site))
   if (file.exists(f)) return(readRDS(f))
-  tok <- Sys.getenv("NEON_TOKEN", "")
+  tok <- trimws(Sys.getenv("NEON_TOKEN", ""))
   if (nchar(tok) < 10) stop("NEON_TOKEN is not set; NEON data endpoints refuse anonymous requests.")
   stopifnot(utils::packageVersion("neonUtilities") >= "4.0.1")
   x <- neonUtilities::loadByProduct(dpID = dp, site = site, package = "basic", check.size = FALSE,
                                     include.provisional = TRUE, token = tok)
+  if (is.null(x)) {
+    # neonUtilities' getAPI turns any transport error into "No response" and returns NULL.
+    # Name the real error, without printing the token or any header.
+    probe <- function(...) {
+      r <- try(httr::GET(sprintf("https://data.neonscience.org/api/v0/products/%s", dp), httr::timeout(60), ...), silent = TRUE)
+      if (inherits(r, "response")) sprintf("HTTP %d", httr::status_code(r)) else conditionMessage(attr(r, "condition"))
+    }
+    cat(sprintf("  diagnostic: products endpoint from R, anonymous: %s; with token header: %s; httr %s, curl %s, libcurl %s\n",
+        probe(), probe(httr::add_headers(`X-API-Token` = tok)), utils::packageVersion("httr"),
+        utils::packageVersion("curl"), curl::curl_version()$version))
+    stop("loadByProduct returned nothing (neonUtilities: 'No response')")
+  }
   # keep every table, the variables file and the issue log, so later work needs no second pull
   x <- lapply(x[vapply(x, is.data.frame, logical(1))], as.data.frame)
   saveRDS(x, f); Sys.sleep(2); x
