@@ -1616,9 +1616,14 @@ Driver implication, and next action.
   - `0941069` docs: this entry and the current-state block, `docs/project-status.md`, three
     `.claude/agents/LESSONS.md` lines, and punctuation only in nine older lines of this file
     (em dashes became commas, colons or parentheses; no words changed).
-  - After #102 merged: `45b6419` merges `main` (the conflict resolved as above); a docs commit
-    updates this entry, the current-state block, `docs/project-status.md` and two lessons; then
-    the CI-validated manifest (`small-mammal-manifest-<sha>`) is committed.
+  - After #102 merged: `45b6419` merges `main` (the conflict resolved as above); two docs commits
+    update this entry, the current-state block, `docs/project-status.md` and the lessons (two
+    new, one corrected). The manifest is CI's validated artifact
+    `small-mammal-manifest-6e847d075de5ac730621157cf68d044adb7ae4ce` (run 47462540411, every
+    gate green before the expected final diff), copied unedited. Against the committed file it
+    drops the two deleted GIFs (122 to 120 files) and changes the seven edited files' checksums.
+    The 91 packages are unchanged, terra stays 1.8-50, neonUtilities stays absent, and every
+    checksum matches the file on disk. With it, `verify_bundle.R` passes 49 of 49.
 - **Learned facts:** 31 of 46 sites have more than 999 individuals (38,903 of 77,939 animals sit
   past the picker's first page). Three "individuals" counts are on screen at SRER: 3,563 on the
   stat card (real ear tags), 3,683 across 28 species in Community Pulse's Hill note
@@ -1634,7 +1639,11 @@ Driver implication, and next action.
   shiny 1.15.0, ggplot2 4.0.5 and rsconnect 1.12.0 from it. Every earlier step passed. #102 set
   `cran:` to the snapshot. The dated snapshot is not byte-stable either: Posit rebuilt glue's
   binary on 2026-12-01, which changed only its `Built` stamp and failed #102's byte-exact manifest
-  diff until its validated artifact was promoted (`265fa24`).
+  diff until its validated artifact was promoted (`265fa24`). The 2026-11-07 failure was not
+  invisible: the fleet's weekly maintainer queue (TG-Data-Apps #143, updated 2026-11-30) listed
+  it, plus October and November as missed months. The probe counts only dispatches on `main`, and
+  the 2026-10-26 full run (40346798927) ran on `finish/small-mammal-2026-10`. Nothing in this
+  repository reported it.
 - **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (2025-10-31), Node 24.20.0,
   Playwright 1.62.1 (Chromium and WebKit), ImageMagick 7.1.2, actionlint 1.7.12. Gates as in
   `ci.yml`: parse-all; `test_helpers.R`; `test_provenance.R`; `test_server.R`;
