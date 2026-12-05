@@ -14,3 +14,8 @@
 # deploy records and editor state
 rsconnect/
 .vs/
+
+# OS files and local scratch
+.DS_Store
+scratch/
+*.tmp

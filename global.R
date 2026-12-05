@@ -101,8 +101,9 @@ LIVE_FETCH <- (Sys.getenv("SMT_LIVE", "1") != "0") &&
 # it instantly from disk and only goes to NEON live for sites/windows not
 # bundled. Refresh = re-run that script + redeploy.
 SITE_DIR  <- "data/sites"
-DEMO_PATH <- "data-sample/jorn_2017_2021.rds"   # fallback if the bundle isn't built
-DEMO_META <- list(site = "JORN", label = "JORN · Jornada Experimental Range")
+# a small committed JORN sample for offline checks (R/report_pdf.R's recipe);
+# the app itself always loads data/sites/
+DEMO_PATH <- "data-sample/jorn_2017_2021.rds"
 
 # Defensive bundle read: a tibble, or NULL when the file is missing OR can't be
 # deserialized (corrupt .rds, or a non-portable serialization the deploy R can't
@@ -243,13 +244,6 @@ load_site_env <- function(site) {
   if (is.null(e)) return(NULL)
   attr(e, "source") <- "neon"
   e
-}
-
-# Demo = the JORN bundle if present, else the small committed sample.
-load_demo <- function() {
-  b <- load_site_bundle("JORN")
-  if (!is.null(b)) return(b)
-  read_bundle(DEMO_PATH)
 }
 
 # Filter a raw mam table to a [start, end] window. Uses ISO-string comparison

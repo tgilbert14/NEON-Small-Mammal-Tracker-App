@@ -11,7 +11,7 @@
 # Verify locally without Shiny:
 #   Rscript -e 'source("global.R"); source("R/report_pdf.R");
 #     d <- read_bundle(DEMO_PATH); render_report_pdf("test.pdf", d,
-#       "JORN · Jornada Experimental Range", TRUE, NULL)'
+#       "JORN · Jornada Experimental Range")'
 # ===========================================================================
 suppressPackageStartupMessages(library(grid))
 
@@ -216,7 +216,7 @@ new_page <- function(page_i, title, footer_full = FALSE) {
 # ---- the composer ----------------------------------------------------------
 # Everything is a pure function of `d` except cc (the detection reactive), which
 # the downloadHandler passes in.
-render_report_pdf <- function(file, d, label, is_demo = FALSE, cc = NULL) {
+render_report_pdf <- function(file, d, label, cc = NULL) {
   lb <- tryCatch(build_leaderboard(d), error = function(e) NULL)
   cs <- community_stats(d, lb)
   hn <- hill_numbers(d)
@@ -255,14 +255,6 @@ render_report_pdf <- function(file, d, label, is_demo = FALSE, cc = NULL) {
             gp = gpar(col = "white", fontsize = 10.5))
   grid.lines(x = unit(c(0, 1), "npc"), y = gy(0.90), gp = gpar(col = PG$gold, lwd = 3))
   y <- 1.06
-  if (isTRUE(is_demo)) {
-    grid.rect(x = unit(0, "npc"), y = gy(y), width = unit(1, "npc"), height = unit(0.30, "in"),
-              just = c("left", "top"), gp = gpar(fill = PG$gold, col = NA))
-    grid.text("DEMO DATASET - illustrative figures, not real NEON observations.",
-              x = unit(0.5, "npc"), y = gy(y + 0.07), just = c("centre", "top"),
-              gp = gpar(fontsize = 10, fontface = "bold", col = PG$ink))
-    y <- y + 0.44
-  }
   top_sp <- if (nrow(sp) > 0) sp$scientificName[1] else "n/a"
   lead <- sprintf(paste("Across %s plots at %s, roughly %s trap-nights between %s recorded %s",
     "captures of %s individual animals spanning %s species. The most-captured species was %s;",

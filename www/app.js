@@ -208,7 +208,10 @@ function smtLoadStart(label) {
   var siteEl = document.getElementById("loadSite");
   if (siteEl) siteEl.textContent = siteText;
   ov.style.display = "flex";
-  if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }  // tactile "got it"
+  // tactile "got it", only after a real tap: a ?site= deep link starts a load
+  // with no user gesture, and Chrome logs a console error for that vibrate
+  var ua = navigator.userActivation;
+  if (navigator.vibrate && ua && ua.hasBeenActive) { try { navigator.vibrate(12); } catch (e) {} }
   clearTimeout(smtSafetyTimer);
   smtSafetyTimer = setTimeout(function () {  // safety net so it can never stick
     var note = document.querySelector(".load-note");
