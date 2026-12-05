@@ -1,0 +1,206 @@
+name: Measure resource signals (seed fall, herbaceous peak)
+
+# One-off measurement run for the resource-signal design (seed fall from litterfall
+# DP1.10033.001, herbaceous peak biomass from clip harvest DP1.10023.001). It downloads
+# NEON tables with the NEON_TOKEN secret, runs scripts/resources/measure_resource_signals.R,
+# and uploads ONE artifact: the result CSVs, the logs and the cached tables. It is read-only:
+# it never writes to the repository, opens nothing, and touches no app data.
+#
+# Triggers: workflow_dispatch only works once this file is on the default branch. Until
+# then the push trigger below (the measurement branch, limited to this file and the script)
+# is how it runs; each push to those two files starts one run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "default = the script's nine test sites per product; all = every site the catalog lists"
+        type: choice
+        options: [default, all]
+        default: default
+  push:
+    branches: [resources/signals-2026-12]
+    paths:
+      - scripts/resources/measure_resource_signals.R
+      - .github/workflows/measure-resource-signals.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-resource-signals
+  cancel-in-progress: false
+
+env:
+  # Scope for push-triggered runs: default or all.
+  PUSH_SCOPE: default
+  # Parallel jobs per product when the scope is all (each takes every n-th site).
+  LTR_SHARDS: "4"
+  HBP_SHARDS: "5"
+
+jobs:
+  plan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Probe a NEON data endpoint with the token
+        shell: bash
+        env:
+          NEON_TOKEN: ${{ secrets.NEON_TOKEN }}
+          PROBE_URL: https://data.neonscience.org/api/v0/data/DP1.10033.001/HARV/2025-10
+        run: |
+          # Shared NEON-suite token probe. Keep this block byte-identical in every repo;
+          # only PROBE_URL differs. NEON data endpoints refuse anonymous requests, so a
+          # missing or rejected token fails here, named, before any download starts.
+          set -euo pipefail
+          if [ -z "${NEON_TOKEN:-}" ]; then
+            echo "::error title=Missing NEON token::Set the NEON_TOKEN repository secret; NEON data endpoints refuse anonymous requests."
+            echo "NEON token probe: the NEON_TOKEN secret is missing." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          body=$(mktemp)
+          code=$(curl -sS --retry 3 --retry-all-errors --max-time 60 -o "$body" -w '%{http_code}' \
+            -H "X-API-Token: $NEON_TOKEN" "$PROBE_URL") || code=000
+          files=$(jq -r '.data.files | length' "$body" 2>/dev/null) || files=0
+          rm -f "$body"
+          if [ "$code" != "200" ] || ! [ "$files" -ge 1 ] 2>/dev/null; then
+            echo "::error title=NEON token rejected::HTTP $code with $files files from $PROBE_URL; check or rotate the NEON_TOKEN secret."
+            echo "NEON token probe: HTTP $code, $files files from $PROBE_URL." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "NEON token probe: HTTP 200, $files files from $PROBE_URL." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Plan the jobs
+        id: matrix
+        shell: bash
+        env:
+          INPUT_SCOPE: ${{ github.event.inputs.scope }}
+        run: |
+          set -euo pipefail
+          scope="${INPUT_SCOPE:-$PUSH_SCOPE}"
+          case "$scope" in
+            default)
+              m='[{"name":"litter","what":"litter","sites":"","shard":""},{"name":"clip","what":"clip","sites":"","shard":""}]' ;;
+            all)
+              m=$(jq -cn --argjson l "$LTR_SHARDS" --argjson h "$HBP_SHARDS" '
+                [range(1; $l + 1) | {name: "litter-\(.)of\($l)", what: "litter", sites: "all", shard: "\(.)/\($l)"}] +
+                [range(1; $h + 1) | {name: "clip-\(.)of\($h)", what: "clip", sites: "all", shard: "\(.)/\($h)"}]') ;;
+            *) echo "::error::Unknown scope '$scope'"; exit 1 ;;
+          esac
+          echo "Scope: $scope" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+
+  measure:
+    needs: plan
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      RSPM: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/resources/measure_resource_signals.R
+          sparse-checkout-cone-mode: false
+
+      - uses: r-lib/actions/setup-r@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
+        with:
+          r-version: '4.5.2'
+          use-public-rspm: false
+          cran: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
+
+      # The script is base R apart from the pull, so neonUtilities is the only package.
+      - name: Install neonUtilities
+        uses: r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
+        with:
+          packages: neonUtilities
+          pak-version: stable
+          dependencies: '"hard"'
+          cache-version: resource-signals-v1
+          install-pandoc: 'false'
+          install-quarto: 'false'
+
+      - name: Require neonUtilities 4.0.1 or newer
+        run: Rscript --vanilla -e 'v <- packageVersion("neonUtilities"); cat("neonUtilities", as.character(v), "\n"); stopifnot(v >= "4.0.1")'
+
+      - name: Self-test on synthetic tables
+        run: Rscript --vanilla scripts/resources/measure_resource_signals.R --selftest
+
+      - name: Pull and measure (${{ matrix.name }})
+        timeout-minutes: 120
+        shell: bash
+        env:
+          NEON_TOKEN: ${{ secrets.NEON_TOKEN }}
+          RS_OUT_DIR: ${{ runner.temp }}/rs/results
+          RS_SHARD: ${{ matrix.shard }}
+          WHAT: ${{ matrix.what }}
+          SITES: ${{ matrix.sites }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rs/cache" "$RS_OUT_DIR"
+          # SITES is empty (script defaults) or "all"; word splitting is intended.
+          # shellcheck disable=SC2086
+          Rscript --vanilla scripts/resources/measure_resource_signals.R "$RUNNER_TEMP/rs/cache" "$WHAT" $SITES \
+            2>&1 | tee "$RUNNER_TEMP/rs/log-${{ matrix.name }}.txt"
+
+      - name: Upload this job's part
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rs-part-${{ matrix.name }}
+          path: ${{ runner.temp }}/rs
+          if-no-files-found: warn
+          retention-days: 1
+
+  collect:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Download every part
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: rs-part-*
+          path: ${{ runner.temp }}/out/parts
+
+      - name: Combine the result tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"; mkdir -p "$out/combined"
+          shopt -s nullglob
+          for name in seed_fall_yearly seed_fall_sites seed_fall_losses herb_peak_yearly herb_peak_sites value_strings site_status; do
+            files=( "$out"/parts/*/results/"$name".csv )
+            if [ ${#files[@]} -gt 0 ]; then
+              awk 'FNR == 1 && NR != 1 { next } 1' "${files[@]}" > "$out/combined/$name.csv"
+              echo "- $name.csv: $(( $(wc -l < "$out/combined/$name.csv") - 1 )) rows from ${#files[@]} part(s)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if [ -f "$out/combined/site_status.csv" ]; then
+            { echo; echo '```'; cat "$out/combined/site_status.csv"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the one result artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: resource-signals-${{ github.run_id }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 14
