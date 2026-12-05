@@ -1669,3 +1669,7 @@ html:not([data-bs-theme="dark"]) .picker-tour a { color: var(--pine2); }
 @media (max-width: 400px) {
   .atlas-name-long { display: none; }
 }
+
+/* A site code in a dialog title takes the title's own colour: the muted grey
+   it carries in body text disappears on the coloured header. */
+.modal-header .si-code { color: inherit; opacity: .8; }
