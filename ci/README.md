@@ -47,7 +47,8 @@ git add -u
 ```
 
 If this app keeps a release receipt or stamp, `fix` rewrites that first (the `PRE_FIX` line in
-`ci/app.conf`), so it is still one command.
+`ci/app.conf`), so it is still one command. That first step can need R; the comment above the line
+says what it runs.
 
 **Do the package records match what CI installs?** CI installs the packages in `ci/packages.txt`
 from the dated snapshot in `ci/app.conf`, builds a manifest from them, and compares package names,

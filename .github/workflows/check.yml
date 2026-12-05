@@ -16,7 +16,10 @@ permissions:
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request replaces that pull request's running check.
+  # Pushes to the watched branch each run to the end, so every merged commit
+  # gets a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
