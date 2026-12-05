@@ -5,7 +5,7 @@
 > lists. Suite doctrine: https://github.com/tgilbert14/NEON-Driver-Cascade/blob/master/docs/neonize-playbook.md
 > App authority: `docs/BUILD-TEST-HANDOFF.md`, `DEPLOY.md`, `docs/audit-fixes/`.
 
-As of: 2026-12-04 · Version: `main` @ `1dea916` (2026-10-28) · Stage: live; the 2026-12-04 polish PR (branch `polish/2026-12-cleanup`) is in review
+As of: 2026-12-05 (UTC) · Version: `main` @ `10d2018` (2026-12-05, PR #102) · Stage: live; the polish PR #103 (branch `polish/2026-12-cleanup`) is in review
 
 ## Release and data state
 
@@ -13,19 +13,19 @@ As of: 2026-12-04 · Version: `main` @ `1dea916` (2026-10-28) · Stage: live; th
 |---|---|---|
 | Live app | https://019ec337-7100-317e-5052-c3bf32ffcb79.share.connect.posit.cloud/ | TG-Data-Apps `monitoring/sites.tsv` |
 | Cover | https://tgilbert14.github.io/NEON-Small-Mammal-Tracker-App/ | |
-| Deployed revision | `1dea916` (live `ddl-build` `m-44795b276508675998dc9ab3a890838a` equals main's manifest digest; title, lang and the SRER stat cards checked 2026-12-04) | `post-deploy.yml` on each merge waits for the live `ddl-build` meta to match the merged tree |
+| Deployed revision | `10d2018`, whose app files equal `1dea916`'s (#102 changed CI files and one manifest `Built` stamp). The live `ddl-build` `m-44795b276508675998dc9ab3a890838a` equals main's file digest (checked 2026-12-05); title, lang and the SRER stat cards checked 2026-12-04 | `post-deploy.yml` on each merge waits for the live `ddl-build` meta to match the merged tree |
 | NEON product | `DP1.10072.001` · `RELEASE-2026` · DOI https://doi.org/10.48443/a83h-tb34 | `data/bundle_meta.json` (written by the producer from the finish PR on) |
 | Data through | `2024-11-12` (records 2013-06-19 to 2024-11-12, 46 sites) | the landing view; NEON publishes newer data only as PROVISIONAL, which the app does not bundle |
 | Review branch | `automation/small-mammal-data-refresh` was merged as PR #101 and holds no candidate (0 ahead, 1 behind `main`, 2026-12-04) | `gh api repos/tgilbert14/NEON-Small-Mammal-Tracker-App/compare/main...automation/small-mammal-data-refresh` |
-| Last executed refresh | run 40346798927, 2026-10-26 (full pull plus the one-time precipitation history rebuild). The first-week scheduled run on 2026-11-07 (42376400985) failed in its pull-plan step; the fix is in the polish PR | TG-Data-Apps `node .claude/scripts/neon-suite-probe.mjs --app small-mammal` |
-| 60-day schedule cutoff | 2026-12-27 (60 days from the main head commit, 2026-10-28); a push to any branch moves the probe's `pushed_at` date | the probe |
+| Last executed refresh | run 40346798927, 2026-10-26 (full pull plus the one-time precipitation history rebuild). The first-week scheduled run on 2026-11-07 (42376400985) failed in its pull-plan step; PR #102 fixed it (merged 2026-12-05T01:33:47Z), and the 2026-12-05 13:17 UTC run is the first test | TG-Data-Apps `node .claude/scripts/neon-suite-probe.mjs --app small-mammal` |
+| 60-day schedule cutoff | 2027-02-03 (60 days from the last push, `pushed_at` 2026-12-05T01:33:47Z); a push to any branch moves it | the probe |
 | Suite lint | 1 red, 0 yellow on the polish tree, 2026-12-04: L16, the playbook stub, which PR #99 fixes once NEON-Driver-Cascade #82 lands | TG-Data-Apps `node .claude/scripts/neon-suite-lint.mjs --app small-mammal` |
-| Open PRs, in merge order | the 2026-12-04 polish PR (before the 2026-12-05 13:17 UTC scheduled run); #99 after NEON-Driver-Cascade #82 | `gh pr list --repo tgilbert14/NEON-Small-Mammal-Tracker-App` |
+| Open PRs, in merge order | #103, the polish PR (the picker fix, phone layout, README); #99 after NEON-Driver-Cascade #82 | `gh pr list --repo tgilbert14/NEON-Small-Mammal-Tracker-App` |
 
 ## Now (P1: blocks a ship, a refresh, a demo or a user)
 
-- [ ] Merge the 2026-12-04 polish PR before the first-week scheduled refresh at 2026-12-05 13:17 UTC (without its fix that run fails at the pull-plan step, as 42376400985 did on 2026-11-07), then confirm `post-deploy.yml` passes on the merged revision · owner `Tim` · evidence: the PR's CI and the post-deploy run
-- [ ] If the 2026-12-05 run fails anyway (the PR merged too late), dispatch one full refresh (`skip_download` false) after the merge so December is not a missed month · owner `Tim` · evidence: the run list for `refresh-data.yml`
+- [ ] Confirm the first-week scheduled refresh at 2026-12-05 13:17 UTC passes its pull-plan step, the first run with #102's fix (it should skip the pull because the bundles already carry `RELEASE-2026`, schema 2, and still rebuild the indexes). If it fails, dispatch one full refresh (`skip_download` false) so December is not a missed month · owner `Tim` · evidence: the run list for `refresh-data.yml`
+- [ ] Merge the polish PR #103 once CI is green on its head: it fixes a live defect (after any earlier pick, an animal past the picker's first 1000 options opens an empty dossier or QC card at 31 of 46 sites). Then confirm `post-deploy.yml` passes on the merged revision · owner `Tim` · evidence: the PR's CI and the post-deploy run
 
 ## Next (P2: real, not urgent)
 

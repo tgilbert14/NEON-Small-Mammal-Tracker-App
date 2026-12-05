@@ -12,15 +12,17 @@ editing it.
 - Product: NEON DP1.10072.001, small mammal box trapping
 - Public cover: `https://tgilbert14.github.io/NEON-Small-Mammal-Tracker-App/`
 - Public app: `https://019ec337-7100-317e-5052-c3bf32ffcb79.share.connect.posit.cloud/`
-- Release state (checked 2026-12-04): **LIVE ON `main`; TWO DEFECTS FIXED IN REVIEW**.
-  `main` is `1dea916` (PR #101, the audit finish refresh, merged
-  2026-10-28T22:00:05Z). The live page's `ddl-build` meta is
-  `m-44795b276508675998dc9ab3a890838a`, the digest of that tree's manifest, and the
-  live SRER stat cards equal a local run of the same tree. Two defects are live and
-  fixed on branch `polish/2026-12-cleanup` (see the 2026-12-04 entry): the
-  first-week scheduled refresh fails in its pull-plan step (run 42376400985,
-  2026-11-07, no issue opened), and after any earlier pick, picking an animal past
-  the picker's first 1000 options empties the dossier or QC card.
+- Release state (checked 2026-12-05 UTC): **LIVE ON `main`; PICKER DEFECT FIXED IN REVIEW**.
+  `main` is `10d2018` (PR #102, the refresh hotfix, merged 2026-12-05T01:33:47Z) on
+  `1dea916` (PR #101, the audit finish refresh, merged 2026-10-28T22:00:05Z). #102
+  changed CI files and one `Built` stamp in the manifest, not the app's files, so the
+  live page's `ddl-build` meta is still `m-44795b276508675998dc9ab3a890838a` (the
+  digest of the manifest's file list), and the live SRER stat cards equal a local run
+  of `1dea916`. #102 fixed the first-week scheduled refresh's pull-plan step (run
+  42376400985, 2026-11-07, failed with no issue opened); the 2026-12-05 13:17 UTC run
+  is its first real test. One defect is live and fixed in PR #103 (branch
+  `polish/2026-12-cleanup`, see the 2026-12-04 entry): after any earlier pick, picking
+  an animal past the picker's first 1000 options empties the dossier or QC card.
 - Driver disposition: accepted `CONTEXT`; central suite receipt merged with no Driver
   generation or scientific-artifact byte change
 
@@ -1576,9 +1578,11 @@ Driver implication, and next action.
   `data/` byte changed.
   - `8419757` workflow fix, `.github/workflows/refresh-data.yml`: the pull-plan step read the
     release pin with `read -r pin schema < <(Rscript ... cat(...))`; `cat()` prints no newline,
-    `read` returns 1 at EOF and `set -e` ends the step silently. Now captured with `$(...)`, read
-    from a here-string, and an empty field fails with an `::error::`. Unused loop variables
-    renamed so actionlint is clean.
+    `read` returns 1 at EOF and `set -e` ends the step silently. The lead's hotfix, PR #102,
+    fixed the same line with `cat(..., "\n")` and merged first. The merge of `main` into this
+    branch (`45b6419`) kept #102's line and dropped this commit's capture, here-string and
+    empty-field `::error::`. What remains of `8419757` is the unused loop variables renamed, so
+    actionlint is clean on `refresh-data.yml`.
   - `391036f` product fix, `server.R` + `scripts/test_server.R`: the two individual pickers are
     server-side selectize inputs holding the first 1000 options; `pick_individual()` moved them
     with `selected =` only, so for any animal past rank 999 selectize dropped the old value,
@@ -1609,18 +1613,28 @@ Driver implication, and next action.
     minute" walkthrough, 14 new images (1.8 MB total, each under 270 KB; ten old ones removed),
     exact run commands and the suite table; `DEPLOY.md` stale `rsconnect/` step removed;
     `.gitignore` adds `.DS_Store`, `scratch/`, `*.tmp`.
-  - This commit: this entry and the current-state block, `docs/project-status.md`, three
+  - `0941069` docs: this entry and the current-state block, `docs/project-status.md`, three
     `.claude/agents/LESSONS.md` lines, and punctuation only in nine older lines of this file
     (em dashes became commas, colons or parentheses; no words changed).
+  - After #102 merged: `45b6419` merges `main` (the conflict resolved as above); a docs commit
+    updates this entry, the current-state block, `docs/project-status.md` and two lessons; then
+    the CI-validated manifest (`small-mammal-manifest-<sha>`) is committed.
 - **Learned facts:** 31 of 46 sites have more than 999 individuals (38,903 of 77,939 animals sit
   past the picker's first page). Three "individuals" counts are on screen at SRER: 3,563 on the
   stat card (real ear tags), 3,683 across 28 species in Community Pulse's Hill note
   (`hill_numbers()`), and 3,976 in the sex donut and the plot-map line (any tagID, 413
   placeholders included). "Legends (10+)" counts 160 animals caught 10+ times, while the
-  Legendary tier starts at 15 captures (52 animals, `R/helpers.R` rarity case). WebKit reports a
-  benign "ResizeObserver loop completed with undelivered notifications" once per walk at a
-  varying step on both `1dea916` and this branch. Suite lint on this tree: one red, L16 (the
-  playbook stub, owned by PR #99 after NEON-Driver-Cascade #82).
+  Legendary tier starts at 15 captures (52 animals, `R/helpers.R` rarity case). WebKit sometimes
+  reports a benign "ResizeObserver loop completed with undelivered notifications" at a varying
+  step: once in a walk of `1dea916`, never in a solo walk of `0941069`, and three times when that
+  walk shared the local R process with another browser session. Suite lint on this tree: one red,
+  L16 (the playbook stub, owned by PR #99 after NEON-Driver-Cascade #82). CI on `0941069` (run
+  47456989979) failed only at the moving-repository gate in "Regenerate a pinned-runtime manifest
+  candidate": setup-r added `cran.rstudio.com` beside the 2026-07-15 snapshot, and pak took
+  shiny 1.15.0, ggplot2 4.0.5 and rsconnect 1.12.0 from it. Every earlier step passed. #102 set
+  `cran:` to the snapshot. The dated snapshot is not byte-stable either: Posit rebuilt glue's
+  binary on 2026-12-01, which changed only its `Built` stamp and failed #102's byte-exact manifest
+  diff until its validated artifact was promoted (`265fa24`).
 - **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (2025-10-31), Node 24.20.0,
   Playwright 1.62.1 (Chromium and WebKit), ImageMagick 7.1.2, actionlint 1.7.12. Gates as in
   `ci.yml`: parse-all; `test_helpers.R`; `test_provenance.R`; `test_server.R`;
@@ -1631,17 +1645,19 @@ Driver implication, and next action.
 - **Expected/actual:** helper 63, server 57, producer 35, provenance, offline source, indexes
   (3 equal), node contracts and actionlint all PASS. `verify_bundle.R` FAILS only on the
   manifest (two deleted GIFs still listed, seven stale checksums), as expected before the
-  pinned CI regeneration. Headless walks on `391036f` (the one-line copy fix `83d7bca` after it
-  was checked with `test_server.R` and a phone render): SRER, HARV and BARR on every tab in
-  Chromium at 1440 and 390 px, and SRER, JORN and BARR in WebKit at 375 px. Every walk had 0
-  console errors, 0 output errors, 0 zero-width widgets and 0 overflow (WebKit's one
-  ResizeObserver notice aside, which `1dea916` raises too); the phone walk on `1dea916` had 2
-  console errors (the vibrate call). Downloads: captures CSV 9,588,371 B, QC report CSV
-  294,508 B, series CSV 2,497 B, codebook 6,738 B, report PDF 64,960 B, the trading-card PNG
+  pinned CI regeneration. Headless walks on `0941069`, the final source tree (the merge of
+  `main` after it changed no app file): SRER, HARV and BARR on every tab in Chromium at 1440
+  and 390 px, and SRER, JORN and BARR in WebKit at 375 px. Run one at a time, every walk had 0
+  console errors, 0 page errors, 0 output errors, 0 zero-width widgets and 0 overflow; the phone
+  walk on `1dea916` had 2 console errors (the vibrate call). Downloads: captures CSV
+  9,588,371 B, QC report CSV 294,508 B, series CSV 2,497 B, codebook 6,738 B, report PDF 64,960 B, the trading-card PNG
   717,385 B (decodes), the QC history CSV 493 B (now also after an earlier pick) and the
   compare PDF 49,724 B. Interaction checks (keyboard stat cards, dossier, home range, the env
   overlay, Size Lab pin to QC card to CSV, compare, an unknown `?site=`): 15 of 15 PASS on
   desktop and on phone; before the picker fix the QC card and CSV checks failed in this flow.
+  One desktop run made beside the WebKit walk failed "modal pick opens the dossier tab": the
+  check waits for 1.5 s without `shiny-busy`, and the shared R process had not yet taken the
+  click. Run alone on the same tree it passed 15 of 15.
 - **Artifacts:** before/after screenshots (desktop and phone, the first screen and every changed
   region, plus the picker before/after) in the polish workspace's `shots/small-mammal/` folder,
   outside the repo. README images under `assets/`.
@@ -1652,13 +1668,16 @@ Driver implication, and next action.
   outside the repo.
 - **Residual risks:** a pick made in code now reloads up to 1000 picker options per picker (a
   small JSON request); an echo that never arrives would make the next user clear of the picker
-  a no-op once. The manifest must come from CI's validated artifact before merge. If the merge
-  lands after 2026-12-05 13:17 UTC, December's scheduled run fails once more.
-- **Ownership/status:** branch pushed for review as a draft PR; a person merges. No workflow was
-  dispatched and nothing was pushed to `main`.
+  a no-op once. The manifest must come from CI's validated artifact before merge. #102's
+  one-line `read` fix keeps no guard of its own: if `producer_lib.R` ever fails to source, the
+  step still ends without an `::error::`, though R's own error prints above it. The 2026-12-05
+  13:17 UTC scheduled run is the first real test of #102's fix.
+- **Ownership/status:** PR #103, a draft; a person merges. No workflow was dispatched and nothing
+  was pushed to `main`.
 - **Driver implication:** `CONTEXT` / NO DRIVER BYTE CHANGE: no bundle, index, estimator or
   exported column changed.
-- **Next action:** commit CI's validated `small-mammal-manifest-<sha>` artifact to this branch,
-  require green CI on that head, merge before 2026-12-05 13:17 UTC, then confirm
-  `post-deploy.yml` and the live `ddl-build`. Proposals not done are in `docs/project-status.md`
-  (failure-notify job, one "individuals" definition, the Legends label).
+- **Next action:** require green CI on the manifest commit, merge PR #103 (it no longer races the
+  scheduled run), then confirm `post-deploy.yml` and the live `ddl-build`. Check that the
+  2026-12-05 13:17 UTC scheduled refresh passes its pull-plan step; if it fails, dispatch one
+  full refresh. Proposals not done are in `docs/project-status.md` (failure-notify job, one
+  "individuals" definition, the Legends label).
