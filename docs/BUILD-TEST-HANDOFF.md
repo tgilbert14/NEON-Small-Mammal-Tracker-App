@@ -12,10 +12,15 @@ editing it.
 - Product: NEON DP1.10072.001, small mammal box trapping
 - Public cover: `https://tgilbert14.github.io/NEON-Small-Mammal-Tracker-App/`
 - Public app: `https://019ec337-7100-317e-5052-c3bf32ffcb79.share.connect.posit.cloud/`
-- Release state: **PRODUCTION HEALTHY / PASS 1 + COVER V5 COMPLETE**. PR #86
-  merged as `c4c46fce3725126231504d8f9610f52e8f929ef8`; Pages published that merge
-  and Connect deployment #125 published the same exact revision. Suite Living
-  Poster V1, the 46-site picker, and primary exploration funnels are verified live.
+- Release state (checked 2026-12-04): **LIVE ON `main`; TWO DEFECTS FIXED IN REVIEW**.
+  `main` is `1dea916` (PR #101, the audit finish refresh, merged
+  2026-10-28T22:00:05Z). The live page's `ddl-build` meta is
+  `m-44795b276508675998dc9ab3a890838a`, the digest of that tree's manifest, and the
+  live SRER stat cards equal a local run of the same tree. Two defects are live and
+  fixed on branch `polish/2026-12-cleanup` (see the 2026-12-04 entry): the
+  first-week scheduled refresh fails in its pull-plan step (run 42376400985,
+  2026-11-07, no issue opened), and after any earlier pick, picking an animal past
+  the picker's first 1000 options empties the dossier or QC card.
 - Driver disposition: accepted `CONTEXT`; central suite receipt merged with no Driver
   generation or scientific-artifact byte change
 
@@ -681,8 +686,8 @@ Driver implication, and next action.
 - **Changed/classification:** this `product/UI`, `suite-platform`, Pages-only
   candidate replaces the rejected generated-habitat pitch with a documentary,
   question-led product story. The first viewport now gives the Sherman trap and
-  animal equal billing with one promise—“One trap night. A whole population
-  story.”—then offers three real tasks: follow a returning animal, test a supported
+  animal equal billing with one promise (“One trap night. A whole population
+  story.”), then offers three real tasks: follow a returning animal, test a supported
   population signal, or explore the nocturnal community. Repetitive feature prose
   was removed; the field logic, scientific boundary, release receipt, and suite
   continuation now each use a distinct editorial rhythm.
@@ -760,8 +765,8 @@ Driver implication, and next action.
   replaced the wordmark, and the launch remained 44px. No responsive overflow or
   missing asset remained.
 - **Runtime confirmation:** a fresh public Connect session still exposed the
-  verified JORN baseline—6,093 captures, 2,252 individuals, 21 species, 64.8%
-  recapture rate, 31,584 trap-nights, and 92 legends—without Startup Error. The
+  verified JORN baseline (6,093 captures, 2,252 individuals, 21 species, 64.8%
+  recapture rate, 31,584 trap-nights, and 92 legends) without Startup Error. The
   Pages-only release required and performed no Connect republish.
 - **Expected versus actual:** expected exact PR head, merge SHA, main validator,
   semantic health, Pages deployment, social metadata, documentary assets, desktop
@@ -1058,7 +1063,7 @@ Driver implication, and next action.
   900 x 600 screenprint existed only as the `living` concept embedded in the local
   suite direction board, while PR #85 changed the Pages layout but intentionally
   kept the USGS photograph, old copy, and validators that required both. The live
-  result was therefore current source—not a cache or Pages failure.
+  result was therefore current source, not a cache or Pages failure.
 - **Changed/classification:** Pages now uses the Vegetation-derived **Suite Living
   Poster V1** frame: focusable skip target; DDL topline plus one Driver route;
   app/unofficial eyebrow; two-line approved hook; one seven-word promise; one
@@ -1220,9 +1225,9 @@ Driver implication, and next action.
 - **Objective:** diagnose why the ChatGPT/Codex cover rework repeatedly "failed merges,"
   fix the workflow, capture reusable lessons, and let Claude + Codex collaborate through
   durable artifacts (owner switches between the two sessions).
-- **Root cause (confirmed):** the self-referential manifest/derived-bytes CI gate —
-  `ci.yml` regenerates `manifest.json` then `git diff --exit-code` with
-  `permissions: contents: read` — plus no local R and `cancel-in-progress` forces a
+- **Root cause (confirmed):** the self-referential manifest/derived-bytes CI gate
+  (`ci.yml` regenerates `manifest.json` then `git diff --exit-code` with
+  `permissions: contents: read`) plus no local R and `cancel-in-progress` forces a
   manual push -> CI-red-by-design -> promote-artifact -> re-run loop on every runtime
   change. Not a git error; every affected PR merged. Evidence: veg PR #4 = 13/30 CI
   runs; small-mammal cover = ~10 PRs. Codex was following its own `AGENTS.md` rule
@@ -1233,7 +1238,7 @@ Driver implication, and next action.
   §8 working-across-agents); `.claude/agents/LESSONS.md` (2 entries: connor determinism,
   neonize CI-only loop); `docs/project-status.md`; this handoff. NO runtime, data,
   manifest, or scientific-artifact byte changed; `ci.yml` stays read-only.
-- **New workflow:** `Regenerate manifest (manual)` — `workflow_dispatch`, job-scoped
+- **New workflow:** `Regenerate manifest (manual)`: `workflow_dispatch`, job-scoped
   `contents: write`, refuses `main`, reuses the pinned R 4.5.2 + terra-1.8-50 closure,
   regenerate-twice determinism guard, `verify_bundle.R`, commits `manifest.json` back to
   the dispatched review/PR branch under `neon-data-bot`. Removes the manual artifact
@@ -1249,13 +1254,13 @@ Driver implication, and next action.
   would re-trigger the very manifest loop being fixed.
 - **Ownership/status:** current-session work, owner `root`, pushed to
   `claude/chatgpt-merge-issues-workflow-dmur4d`, PR #88 (draft). Merge pending CI green.
-- **Driver implication:** NONE — no Driver artifact byte changed.
+- **Driver implication:** NONE; no Driver artifact byte changed.
 - **Next action:** (1) merge PR #88 once exact-head CI is green (docs/workflow only, so
   Connect re-serves unchanged runtime); (2) after merge, dispatch `Regenerate manifest
   (manual)` once on a scratch branch to smoke-test it; (3) mirror the `AGENTS.md`
   escape-hatch, `CLAUDE.md` front-door note, `regenerate-manifest.yml`, and playbook §8 to
   Vegetation and Driver-Cascade (veg lacks `CLAUDE.md`/`LESSONS.md`; Driver default is
-  `master` — consider renaming to `main`); (4) triage the cover cross-review findings —
+  `master`; consider renaming to `main`); (4) triage the cover cross-review findings,
   recorded in `docs/cover-cross-review-2026-07-20.md` (8 confirmed; 7 are manifest-neutral
   scripts/docs, only the `ui.R` `<html lang>` fix touches runtime, so land that one via the
   new regenerate flow); (5) promote the two
@@ -1557,3 +1562,103 @@ Driver implication, and next action.
   the HARV detection card.
 - **Next action:** Tim merges the finish PR; then `post-deploy.yml` must go green on the merged revision
   (it waits for the live `ddl-build` digest). Owner items are in `docs/project-status.md`.
+
+### 2026-12-04 - polish pass: refresh pull plan, individual pickers, phone layout, README / [Claude]
+
+- **Starting state:** branch `polish/2026-12-cleanup` cut from `origin/main` `1dea916` (PR #101,
+  merged 2026-10-28T22:00:05Z) in a separate worktree; the owner's checkout was not touched. Live
+  `ddl-build` `m-44795b276508675998dc9ab3a890838a` equals main's manifest digest, and the live
+  SRER stat cards (9,962 captures, 3,563 individuals, 29 species, 61.5% recapture, 23,963
+  trap-nights, 160 legends) equal a local run of `1dea916`. Scheduled refresh run 42376400985
+  (2026-11-07) had failed; the 14, 21 and 28 November runs were green calendar-gate skips. No
+  open issues; PR #99 open.
+- **Changed files and classification:** no statistic, estimator, QC rule, schema, index or
+  `data/` byte changed.
+  - `8419757` workflow fix, `.github/workflows/refresh-data.yml`: the pull-plan step read the
+    release pin with `read -r pin schema < <(Rscript ... cat(...))`; `cat()` prints no newline,
+    `read` returns 1 at EOF and `set -e` ends the step silently. Now captured with `$(...)`, read
+    from a here-string, and an empty field fails with an `::error::`. Unused loop variables
+    renamed so actionlint is clean.
+  - `391036f` product fix, `server.R` + `scripts/test_server.R`: the two individual pickers are
+    server-side selectize inputs holding the first 1000 options; `pick_individual()` moved them
+    with `selected =` only, so for any animal past rank 999 selectize dropped the old value,
+    could not add the new one, and the "" reset `rv$tag`. After any earlier pick, a Size Lab QC
+    chip blanked its card within 0.5 s and a QC drill or rank-list pick opened an empty dossier.
+    Now the choices are re-sent with `server = TRUE` (Shiny ships the selected row) and each
+    observer skips the reload echoes ("" then the tag) of an update made in code. Four new
+    server checks fail on `1dea916` at the empty echo and pass now.
+  - `a18b989` chrome, `www/app.js`: vibrate only after a real user gesture
+    (`navigator.userActivation.hasBeenActive`), which removes Chrome's console error on `?site=`
+    deep links.
+  - `e69903c`, `ee3f562`, `79a44f5`, `af622e6`, `88bf031`, `83d7bca` UI, copy and a11y: vertical
+    MNKA gap labels; phone-width notes for MNKA and the driver ranking (desktop unchanged);
+    "captures" not "males and females" in the site summary; thousands separators in the map
+    insight; the About refresh sentence; the seasonal card no longer repeats its year count
+    ("4 years · 4 yrs, too few for a p" now reads "4 years · too few for a p-value"); stat
+    cards keyboard-operable (`role="button"`, `tabindex="0"`, focus ring);
+    phone hero and overview doors (Shiny 1.8+ wraps button labels in `span.action-label`); the
+    select panel on one line; the species table hidden until a species is picked; one licence
+    line in the footer; plotly click sources registered once per session (plotly 4.12.1 warned
+    from `onFlushed`, where `suppressWarnings` cannot reach).
+  - `383f530`, `d8773a2` removal: the unreachable demo path (`load_demo()`, `DEMO_META`,
+    `rv$is_demo`, the demo pill and PDF banner; `DEMO_PATH` kept for offline checks) and three
+    unreferenced files (`www/rat-57.gif`, `www/images/nyan-cat.gif`,
+    `assets/NEON-SmallMammal-QC_299915_20260619.csv`), each confirmed unreferenced by `git grep`
+    including dynamic paths.
+  - `8c75ca5`, `f2af39e` docs: README refreshed in the same shape with a seven-step "Use it in a
+    minute" walkthrough, 14 new images (1.8 MB total, each under 270 KB; ten old ones removed),
+    exact run commands and the suite table; `DEPLOY.md` stale `rsconnect/` step removed;
+    `.gitignore` adds `.DS_Store`, `scratch/`, `*.tmp`.
+  - This commit: this entry and the current-state block, `docs/project-status.md`, three
+    `.claude/agents/LESSONS.md` lines, and punctuation only in nine older lines of this file
+    (em dashes became commas, colons or parentheses; no words changed).
+- **Learned facts:** 31 of 46 sites have more than 999 individuals (38,903 of 77,939 animals sit
+  past the picker's first page). Three "individuals" counts are on screen at SRER: 3,563 on the
+  stat card (real ear tags), 3,683 across 28 species in Community Pulse's Hill note
+  (`hill_numbers()`), and 3,976 in the sex donut and the plot-map line (any tagID, 413
+  placeholders included). "Legends (10+)" counts 160 animals caught 10+ times, while the
+  Legendary tier starts at 15 captures (52 animals, `R/helpers.R` rarity case). WebKit reports a
+  benign "ResizeObserver loop completed with undelivered notifications" once per walk at a
+  varying step on both `1dea916` and this branch. Suite lint on this tree: one red, L16 (the
+  playbook stub, owned by PR #99 after NEON-Driver-Cascade #82).
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (2025-10-31), Node 24.20.0,
+  Playwright 1.62.1 (Chromium and WebKit), ImageMagick 7.1.2, actionlint 1.7.12. Gates as in
+  `ci.yml`: parse-all; `test_helpers.R`; `test_provenance.R`; `test_server.R`;
+  `test_producer.R`; the index-drift rebuild in a scratch copy; the four `node scripts/check_*`
+  contracts; offline source; `verify_bundle.R`. The app ran with `shiny::runApp(port = 8188)`;
+  `git archive 1dea916` ran on port 8189 for side-by-side comparisons. The README package list
+  installed into an empty library (88 packages) and the app sourced offline from it.
+- **Expected/actual:** helper 63, server 57, producer 35, provenance, offline source, indexes
+  (3 equal), node contracts and actionlint all PASS. `verify_bundle.R` FAILS only on the
+  manifest (two deleted GIFs still listed, seven stale checksums), as expected before the
+  pinned CI regeneration. Headless walks on `391036f` (the one-line copy fix `83d7bca` after it
+  was checked with `test_server.R` and a phone render): SRER, HARV and BARR on every tab in
+  Chromium at 1440 and 390 px, and SRER, JORN and BARR in WebKit at 375 px. Every walk had 0
+  console errors, 0 output errors, 0 zero-width widgets and 0 overflow (WebKit's one
+  ResizeObserver notice aside, which `1dea916` raises too); the phone walk on `1dea916` had 2
+  console errors (the vibrate call). Downloads: captures CSV 9,588,371 B, QC report CSV
+  294,508 B, series CSV 2,497 B, codebook 6,738 B, report PDF 64,960 B, the trading-card PNG
+  717,385 B (decodes), the QC history CSV 493 B (now also after an earlier pick) and the
+  compare PDF 49,724 B. Interaction checks (keyboard stat cards, dossier, home range, the env
+  overlay, Size Lab pin to QC card to CSV, compare, an unknown `?site=`): 15 of 15 PASS on
+  desktop and on phone; before the picker fix the QC card and CSV checks failed in this flow.
+- **Artifacts:** before/after screenshots (desktop and phone, the first screen and every changed
+  region, plus the picker before/after) in the polish workspace's `shots/small-mammal/` folder,
+  outside the repo. README images under `assets/`.
+- **Invalidated evidence:** the README's old screenshots and its sidebar, `env_demo.csv` and
+  one-page report-card claims. My own first reading of the failing QC-card and QC-CSV checks as
+  probe timing artifacts was wrong: a fresh session lacked the precondition, an earlier pick.
+- **Failures and cleanup:** none outstanding locally. Local servers stopped; scratch files are
+  outside the repo.
+- **Residual risks:** a pick made in code now reloads up to 1000 picker options per picker (a
+  small JSON request); an echo that never arrives would make the next user clear of the picker
+  a no-op once. The manifest must come from CI's validated artifact before merge. If the merge
+  lands after 2026-12-05 13:17 UTC, December's scheduled run fails once more.
+- **Ownership/status:** branch pushed for review as a draft PR; a person merges. No workflow was
+  dispatched and nothing was pushed to `main`.
+- **Driver implication:** `CONTEXT` / NO DRIVER BYTE CHANGE: no bundle, index, estimator or
+  exported column changed.
+- **Next action:** commit CI's validated `small-mammal-manifest-<sha>` artifact to this branch,
+  require green CI on that head, merge before 2026-12-05 13:17 UTC, then confirm
+  `post-deploy.yml` and the live `ddl-build`. Proposals not done are in `docs/project-status.md`
+  (failure-notify job, one "individuals" definition, the Legends label).
