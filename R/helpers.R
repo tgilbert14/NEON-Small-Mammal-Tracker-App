@@ -2725,3 +2725,27 @@ trap_grid_long <- function(d, tag) {
   grid$plot   <- mode_chr(sub$plotID)
   grid
 }
+
+# Where to put each point's text label so labels of close points do not sit on
+# top of each other. x and y are the plotted values; a label is about `w` of the
+# x range wide and `h` of the y range tall. Each point takes the first of top,
+# bottom, right, left whose label box clears every label already placed and
+# every other point; with no clear side it keeps the one with the least overlap.
+label_positions <- function(x, y, w = 0.13, h = 0.09) {
+  n <- length(x); if (!n) return(character(0))
+  nx <- (x - min(x)) / max(diff(range(x)), 1e-9); ny <- (y - min(y)) / max(diff(range(y)), 1e-9)
+  side <- c("top center", "bottom center", "middle right", "middle left")
+  off <- list(c(0, h), c(0, -h), c(w / 2 + 0.03, 0), c(-w / 2 - 0.03, 0))
+  hit <- function(cx, cy, bx, by, bw = w, bh = h) abs(cx - bx) < (w + bw) / 2 & abs(cy - by) < (h + bh) / 2
+  out <- character(n); lx <- ly <- rep(NA_real_, n)
+  for (i in order(-ny, nx)) {
+    cost <- vapply(seq_along(side), function(k) {
+      cx <- nx[i] + off[[k]][1]; cy <- ny[i] + off[[k]][2]
+      placed <- which(!is.na(lx))
+      sum(hit(cx, cy, lx[placed], ly[placed])) + sum(hit(cx, cy, nx[-i], ny[-i], 0.03, 0.05)) +
+        (cx < -0.02 || cx > 1.02) + 0.01 * (k - 1)
+    }, numeric(1))
+    k <- which.min(cost); out[i] <- side[k]; lx[i] <- nx[i] + off[[k]][1]; ly[i] <- ny[i] + off[[k]][2]
+  }
+  out
+}

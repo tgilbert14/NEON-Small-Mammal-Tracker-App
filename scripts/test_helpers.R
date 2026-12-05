@@ -640,6 +640,13 @@ check(identical(ai$year, c(2020L, 2021L)) && all(ai$index == 0) && identical(ai$
 # item 10 (the seasonal verdict) left with the old seasonal test; the climate
 # driver card is checked in scripts/test_climate.R and scripts/test_server.R.
 
+# year labels on the driver scatter: two points on top of each other take
+# different sides, and a lone point keeps the top
+lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
+check(lp[1] != lp[2] && length(unique(label_positions(c(1, 1.01, 1.02), c(5, 5, 5)))) == 3L &&
+        identical(label_positions(10, 3), "top center"),
+      "label_positions puts the years of close points on different sides")
+
 # item 11: MNKA edges and gap breaks
 mnd <- clean_mam(sf_raw(c("2021-01-01", "2021-02-01", "2021-03-01", "2021-09-01"), c("E1", "E1", "E2", "E2")))
 mn <- mnka_series(mnd)

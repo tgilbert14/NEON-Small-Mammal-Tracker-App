@@ -442,8 +442,9 @@ server <- function(input, output, session) {
     if (is.null(cp)) return(note_plot("No paired years yet", "\U0001F326"))
     m <- cp$m; L <- cp$L
     xlab <- sprintf("%s (%s)", L$label, cp$unit)   # the lag is in the note under the chart
+    m$pos <- label_positions(m$x, m$y)   # close points put their years on different sides
     p <- plot_ly(m, x = ~x, y = ~y, type = "scatter", mode = "markers+text", text = ~response_year,
-                 textposition = "top center", textfont = list(size = 11),
+                 textposition = ~pos, textfont = list(size = 11), cliponaxis = FALSE,
                  marker = list(size = 9, color = "#2f7fbf"),
                  hovertemplate = paste0("%{text}<br>", L$label, ": %{x:.0f} ", cp$unit,
                                         "<br>catch rate index: %{y:.1f}<extra></extra>"))
