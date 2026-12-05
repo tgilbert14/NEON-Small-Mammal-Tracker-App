@@ -189,7 +189,7 @@ jobs:
             exit 0
           fi
           if [ "$EVENT_NAME" = "schedule" ] && [ -f data/bundle_meta.json ]; then
-            read -r pin schema < <(Rscript --vanilla -e 'source("scripts/producer_lib.R"); cat(NEON_RELEASE_PIN, BUNDLE_SCHEMA)')
+            read -r pin schema < <(Rscript --vanilla -e 'source("scripts/producer_lib.R"); cat(NEON_RELEASE_PIN, BUNDLE_SCHEMA, "\n")')
             have_pin=$(jq -r '.release // empty' data/bundle_meta.json)
             have_schema=$(jq -r '.bundle_schema // empty' data/bundle_meta.json)
             if [ "$have_pin" = "$pin" ] && [ "$have_schema" = "$schema" ]; then
