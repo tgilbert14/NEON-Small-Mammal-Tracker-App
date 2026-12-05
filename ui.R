@@ -40,15 +40,19 @@ suite_directory_nav <- function(apps = SUITE_APPS) {
       })))
 }
 
-# Footer data line: the NEON citation (DOI linked) when bundle metadata exists,
-# and the product/licence line always.
+# Footer data line: the NEON citation (DOI and licence linked) when bundle
+# metadata exists; without it, a plain product + licence line stands in, so the
+# licence shows once either way.
 footer_provenance <- function(meta = BUNDLE_META) {
+  cite <- neon_citation_tag(meta, class = "ddl-footer-cite")
   tagList(
-    neon_citation_tag(meta, class = "ddl-footer-cite"),
+    cite,
     p(style = "font-size:12px",
-      "Data: NEON Small Mammal Box Trapping (DP1.10072.001), licensed ",
-      tags$a(href = "https://creativecommons.org/licenses/by/4.0/", target = "_blank", rel = "noopener", "CC BY 4.0"),
-      ". Not affiliated with NEON, Battelle, or the NSF. An educational data-exploration tool."))
+      if (is.null(cite)) tagList(
+        "Data: NEON Small Mammal Box Trapping (DP1.10072.001), licensed ",
+        tags$a(href = "https://creativecommons.org/licenses/by/4.0/", target = "_blank", rel = "noopener", "CC BY 4.0"),
+        ". "),
+      "Not affiliated with NEON, Battelle, or the NSF. An educational data-exploration tool."))
 }
 
 # one rarity-tier badge (used in the visible legend + popovers)
@@ -757,7 +761,8 @@ ui <- bslib::page_fillable(
                 options = list(placeholder = "Start typing a species name…",
                                maxOptions = 2000))),
             uiOutput("searchTaxonCaption"),
-            spin(div(style = "width:100%", DT::DTOutput("searchTaxonTbl")))
+            conditionalPanel("input.searchTaxon && input.searchTaxon !== ''",
+              div(style = "width:100%", DT::DTOutput("searchTaxonTbl")))
           )
         ),
 
@@ -778,7 +783,7 @@ ui <- bslib::page_fillable(
                 sliderInput("threshX", "Minimum species per site (X)",
                             min = 1, max = 40, value = 10, step = 1, width = "320px"))),
             uiOutput("searchThreshCaption"),
-            spin(div(style = "width:100%", DT::DTOutput("searchThreshTbl")))
+            div(style = "width:100%", DT::DTOutput("searchThreshTbl"))
           )
         )
       ),
@@ -842,7 +847,7 @@ ui <- bslib::page_fillable(
       href = "mailto:desertdatalabs@gmail.com?subject=NEON%20Small%20Mammal%20Tracker",
       span(class = "hand", "\U0001F44B"), "Questions or feedback? Email Desert Data Labs.")),
     p(style = "margin-top:12px",
-      HTML("Built by <strong>Desert Data Labs</strong> · Tucson, AZ · feedback or bug reports → "),
+      HTML("Built by <strong>Desert Data Labs</strong> · Tucson, AZ · "),
       tags$a(href = "mailto:desertdatalabs@gmail.com?subject=NEON%20Small%20Mammal%20Tracker", "desertdatalabs@gmail.com")),
     suite_directory_nav(),
     footer_provenance()

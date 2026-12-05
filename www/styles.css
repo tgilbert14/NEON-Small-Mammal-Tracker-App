@@ -283,7 +283,6 @@ body {
 
 .hero-site { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 2px 10px; color: var(--pine); font-size: 14px; }
 .hero-site-label { font-weight: 700; color: var(--ink); }
-.demo-pill { background: #fdf3e0; color: #8a5a10; border: 1px solid var(--gold); font-weight: 800; font-size: 10.5px; letter-spacing: 1px; padding: 2px 8px; border-radius: 20px; }
 .hero-site-range { color: var(--muted); font-size: 13px; border-left: 1px solid var(--line); padding-left: 10px; }
 
 /* ---- hero stat band (clickable) --------------------------------------- */
@@ -298,6 +297,7 @@ body {
   box-shadow: 0 2px 8px var(--shadow); transition: transform .16s, box-shadow .16s;
 }
 .stat-body { min-width: 0; }
+.stat-card:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .stat-card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -10px var(--shadow); }
 .stat-icon { font-size: 18px; color: #fff; background: var(--accent); width: 42px; height: 42px;
   border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none;
@@ -1145,6 +1145,9 @@ a.recent-chip:hover, a.recent-chip:focus-visible {
 .select-panel .sp-field .form-control,
 .select-panel .sp-field .form-select,
 .select-panel .sp-field .selectize-input { min-height: 44px; }
+.select-panel .selectize-control.single .selectize-input { display: flex; align-items: center; flex-wrap: nowrap; padding-right: 2.25rem; }
+.select-panel .selectize-control.single .selectize-input > .item {
+  flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* date range: two inputs need to breathe and stay tappable */
 .select-panel .input-daterange { display: flex; gap: 6px; }
 .select-panel .input-daterange .form-control { min-height: 44px; }
@@ -1198,8 +1201,7 @@ a.recent-chip:hover, a.recent-chip:focus-visible {
 /* ---- Overview home-nav buttons (Girth-style) -------------------------- */
 .home-nav { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; margin: 6px 2px 18px; }
 @media (max-width: 1100px) { .home-nav { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 620px)  { .home-nav { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 400px)  { .home-nav { grid-template-columns: 1fr; } }
+@media (max-width: 620px)  { .home-nav { grid-template-columns: repeat(2, 1fr); gap: 8px; } }
 /* the signature "Track an animal" door gets the gold-accent emphasis */
 .home-btn-star { border-top-color: var(--gold); box-shadow: 0 8px 18px -8px var(--gold-ink); }
 .empty-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
@@ -1212,6 +1214,14 @@ a.recent-chip:hover, a.recent-chip:focus-visible {
 .home-btn .bi { font-size: 22px; color: var(--gold) !important; margin-bottom: 4px; }
 .home-btn > div { font-weight: 800; font-size: 15px; }
 .home-btn small { color: #bcccdf !important; font-size: 11.5px; font-weight: 400; line-height: 1.3; }
+@media (max-width: 620px) {
+  /* Shiny wraps a button's label in span.action-label, so the row layout goes there */
+  .home-btn { justify-content: center; padding: 10px 12px; min-height: 48px; }
+  .home-btn .action-label { display: flex; align-items: center; gap: 8px; }
+  .home-btn .bi { font-size: 18px; margin-bottom: 0; flex: none; }
+  .home-btn .action-label > div, .home-btn > div { font-size: 14px; line-height: 1.2; }
+  .home-btn small { display: none; }
+}
 
 /* ---- clickable modal rows --------------------------------------------- */
 .rank-row.rank-click { cursor: pointer; }
@@ -1589,9 +1599,6 @@ svg.smt-pin-lines {
 .hero-site .hero-site-range { color: #9fb0cf !important; border-left-color: rgba(255,255,255,.18) !important; }
 .hero-site .hero-site-hint  { color: #9fb0cf !important; }
 .hero-site .hero-site-hint .bi { color: #ffd24a !important; }
-.hero-site .demo-pill {
-  background: rgba(255,210,74,.16) !important; color: #ffd24a !important; border-color: var(--gold) !important;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .app-hero::before, .brand-mark, .app-emoji,
@@ -1622,6 +1629,12 @@ html:not([data-bs-theme="dark"]) .picker-tour a { color: var(--pine2); }
     display: inline-flex; align-items: center; min-height: 44px;
     padding: 0 10px; font-size: 14px;
   }
+  /* name on line one, dates on line two, the two actions side by side below */
+  .hero-site { row-gap: 6px; }
+  .hero-site-label { flex: 1 1 calc(100% - 32px); min-width: 0; }
+  .hero-site-range { flex: 1 1 100%; border-left: 0 !important; padding-left: 0; }
+  .hero-change, .hero-report { flex: 1 1 0; justify-content: center; gap: 4px;
+    border: 1px solid rgba(255,255,255,.18); border-radius: 10px; }
 }
 
 /* ---- pin-card PNG capture: no shadow or pulse in the snapshot ---------- */

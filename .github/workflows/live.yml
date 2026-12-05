@@ -1,0 +1,51 @@
+name: live
+
+# After every push to the watched branch, wait until the published app serves
+# that commit. A failure opens an issue; the next pass closes it. This file is
+# the same in every NEON Shiny app; the app's own part is ci/live.sh.
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          # Full history without old file contents, so the last step can tell
+          # whether a data-refresh candidate is part of this push.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Wait for Connect to serve this commit
+        run: bash ci/live.sh
+
+      - name: Open or update the outage issue
+        if: failure()
+        run: bash ci/live-issue.sh down
+
+      - name: Close the outage issue
+        if: success()
+        run: bash ci/live-issue.sh up
+
+      - name: Close the review issue of a merged data refresh
+        if: always()
+        run: bash ci/live-issue.sh refresh-merged

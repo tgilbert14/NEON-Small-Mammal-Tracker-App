@@ -311,7 +311,8 @@ server <- function(input, output, session) {
     # guard below never sees logical(0) ("argument is of length zero").
     mr <- tryCatch(env_corr_scan(d, rv$env, "precip")$r, error = function(e) NA_real_)
     if (is.null(mr) || length(mr) != 1L) mr <- NA_real_
-    pstr <- if (is.finite(L$p)) sprintf("p = %.2f", L$p) else sprintf("%d yrs, too few for a p", L$n)
+    # the year count sits in the span beside this one, so the fallback does not repeat it
+    pstr <- if (is.finite(L$p)) sprintf("p = %.2f", L$p) else "too few for a p-value"
     div(class = paste("ec ec-seasonal", rail),
       style = "margin-top:14px;",
       eyebrow,
@@ -409,6 +410,24 @@ server <- function(input, output, session) {
     # never carries the direction call alone, so it survives colour-blindness.
     ca$ccol <- mapply(ec_corr_color, ca$layer, ca$r, MoreArgs = list(dark = is_dark()))
     n_drv <- nrow(ca)
+    # phone width: the long x title and the two-line note ran off both edges and
+    # the bar labels clipped, so a narrow card gets short labels and the same
+    # caveats stacked on short lines (the speciesBar pattern)
+    narrow <- isTRUE(session$clientData$output_envDriverRank_width < 500)
+    p_note <- if (!is.null(pv) && is.finite(pv$p)) {
+      if (narrow) sprintf("<br>top bar p = %.2f%s", pv$p,
+                          if (pv$p >= ENV_P_GATE) ", apparent: does not beat chance" else "")
+      else sprintf(" · top bar shuffle-null p = %.2f%s", pv$p,
+                   if (pv$p >= ENV_P_GATE) " (apparent: it does not beat chance)" else "")
+    } else if (!is.null(pv)) {
+      if (narrow) "<br>series too short for a p" else " · series too short for a p"
+    } else ""
+    drv_note <- if (narrow)
+      sprintf("tap a bar to overlay it below · sorted by strength<br>best of %d driver%s × ≤13 lags%s<br>bars aren't independent evidence",
+              n_drv, if (n_drv == 1) "" else "s", p_note)
+    else
+      sprintf("tap a bar to overlay that driver below · sorted by strength · best of %d driver%s × ≤13 lags%s<br>left of 0 = inverse (more driver → lower catch rate) · bars aren't independent evidence",
+              n_drv, if (n_drv == 1) "" else "s", p_note)
     # Bars are clickable (source = "driverRank", customdata = the layer key): a
     # click overlays that driver on the abundance plot below — the ranking IS the
     # driver switcher. Sorted by strength |r| regardless of sign; the sign/dir
@@ -416,26 +435,28 @@ server <- function(input, output, session) {
     plot_ly(ca, x = ~r, y = ~factor(label, levels = label), type = "bar",
       orientation = "h", source = "driverRank", customdata = ~layer,
       marker = list(color = ~ccol),
-      text = ~sprintf("r %+.2f · %s · n=%d", r, lab, n), textposition = "auto",
+      text = if (narrow) ~sprintf("%+.2f", r) else ~sprintf("r %+.2f · %s · n=%d", r, lab, n),
+      textposition = "auto", cliponaxis = FALSE,
       hovertemplate = ~paste0("<b>", label, "</b><br>r %{x:+.2f} (", dir, ") at ", lab,
                               " · n=", n, "<br><i>tap to overlay below</i><extra></extra>")) %>%
       plotly_theme(legend = FALSE) %>%
       plotly::layout(
-        xaxis = list(title = "deseasonalized correlation with catch-per-effort (r) · left of 0 = inverse",
+        xaxis = list(title = if (narrow) "r · left of 0 = inverse"
+                             else "deseasonalized correlation with catch-per-effort (r) · left of 0 = inverse",
                      range = c(-1, 1), zeroline = TRUE, zerolinecolor = "rgba(31,42,48,0.35)"),
         yaxis = list(title = ""),
-        margin = list(b = 84),
+        margin = if (narrow) list(t = 16, b = 128) else list(b = 84),
         # cohesion + honesty: the bars ARE the switcher, sorted by strength; and
-        # they're collinear stages of one seasonal cascade, not independent evidence
-        annotations = list(list(
-          text = sprintf("tap a bar to overlay that driver below · sorted by strength · best of %d driver%s × ≤13 lags%s<br>left of 0 = inverse (more driver → lower catch rate) · bars aren't independent evidence",
-                         n_drv, if (n_drv == 1) "" else "s",
-                         if (!is.null(pv) && is.finite(pv$p))
-                           sprintf(" · top bar shuffle-null p = %.2f%s", pv$p,
-                                   if (pv$p >= ENV_P_GATE) " (apparent: it does not beat chance)" else "")
-                         else if (!is.null(pv)) " · series too short for a p" else ""),
-          x = 0, y = -0.36, xref = "paper", yref = "paper", xanchor = "left", yanchor = "top",
-          align = "left", showarrow = FALSE, font = list(size = 10, color = dcol("#8a97a8"))))) %>%
+        # they're collinear stages of one seasonal cascade, not independent evidence.
+        # Narrow: right-anchored under the axis title so it can use the label gutter.
+        annotations = list(if (narrow)
+          list(text = drv_note, x = 1, y = 0, yshift = -64, xref = "paper", yref = "paper",
+               xanchor = "right", yanchor = "top", align = "left", showarrow = FALSE,
+               font = list(size = 10, color = dcol("#8a97a8")))
+        else
+          list(text = drv_note,
+               x = 0, y = -0.36, xref = "paper", yref = "paper", xanchor = "left", yanchor = "top",
+               align = "left", showarrow = FALSE, font = list(size = 10, color = dcol("#8a97a8"))))) %>%
       plotly::event_register("plotly_click")
   })
 
@@ -465,10 +486,35 @@ server <- function(input, output, session) {
   # provisional/live data is meaningless in a bundle-only build
   if (!LIVE_FETCH) shinyjs::hide(selector = ".prov-toggle")
 
+  # The two individual pickers ("Track an individual" and the Home Range one)
+  # are server-side selectize inputs: the browser holds only the first 1000
+  # options, the most-caught animals. `selected =` alone cannot reach an animal
+  # further down the list: selectize drops the old pick, cannot add the new one,
+  # and the empty value resets rv$tag (a QC chip, QC drill or leaderboard pick
+  # after an earlier pick blanked the card it had just opened). Re-sending the
+  # choices with server = TRUE makes Shiny ship the selected row with the first
+  # page. While a picker reloads it reports "" and then the tag it was sent;
+  # neither is a user action, so each picker remembers what it was sent and its
+  # observer skips those echoes (is_picker_echo).
+  INDIV_PROMPTS <- c(indiv = "Pick a tagID…", indivHR = "Pick an individual…")
+  picker_sent <- list(indiv = character(0), indivHR = character(0))
+  update_indiv_picker <- function(id, selected = NULL) {
+    picker_sent[[id]] <<- if (is.null(selected)) character(0) else c(picker_sent[[id]], selected)
+    ch <- c(stats::setNames("", INDIV_PROMPTS[[id]]), isolate(rv$indiv_ch))
+    updateSelectizeInput(session, id, choices = ch, selected = selected, server = TRUE)
+  }
+  is_picker_echo <- function(id, v) {
+    sent <- picker_sent[[id]]
+    if (!length(sent)) return(FALSE)
+    if (is.null(v) || !nzchar(v)) return(TRUE)          # options reloading
+    k <- match(v, sent)
+    if (is.na(k)) { picker_sent[[id]] <<- character(0); return(FALSE) }   # the user's own pick
+    picker_sent[[id]] <<- sent[-seq_len(k)]             # this echo and any older ones
+    TRUE
+  }
+
   # ---- data ingestion -----------------------------------------------------
-  ingest <- function(data.raw, label, is_demo = FALSE) {
-    rv$is_demo <- is_demo
-    if (is_demo) rv$loaded_key <- NULL   # demo isn't a site+window; don't let the guard match it
+  ingest <- function(data.raw, label) {
     d <- clean_mam(data.raw)
     if (is.null(d) || sum(d$is_capture) == 0) {
       session$sendCustomMessage("loadDone", list())   # hide the loading overlay
@@ -514,10 +560,10 @@ server <- function(input, output, session) {
 
     # individual picker choices
     lb <- rv$lb
-    ch <- setNames(lb$tagID, sprintf("%s  %s · %s · %d caps",
-                                     lb$emoji, lb$short, lb$scientificName, lb$captures))
-    updateSelectizeInput(session, "indiv", choices = c("Pick a tagID…" = "", ch), server = TRUE)
-    updateSelectizeInput(session, "indivHR", choices = c("Pick an individual…" = "", ch), server = TRUE)
+    rv$indiv_ch <- setNames(lb$tagID, sprintf("%s  %s · %s · %d caps",
+                                              lb$emoji, lb$short, lb$scientificName, lb$captures))
+    update_indiv_picker("indiv")
+    update_indiv_picker("indivHR")
     # Size Lab scatter filters: species (default all) + plot (default all).
     # Build the choices from the MEASURED subset (individuals with both a weight
     # and a hind-foot) — the same set the scatter plots — so picking any species
@@ -551,7 +597,7 @@ server <- function(input, output, session) {
     nav_select("tabs", land)
     # restore the leaderboard category + env layer the user had, where the new
     # site can honor them (env layer only if this site offers it).
-    if (!is.null(rv$pendingLeaderCat) && !is_demo) {
+    if (!is.null(rv$pendingLeaderCat)) {
       updateRadioButtons(session, "leaderCat", selected = rv$pendingLeaderCat)
     }
     rv$pendingLeaderCat <- NULL
@@ -562,16 +608,12 @@ server <- function(input, output, session) {
     rv$pendingEnvLayer <- NULL
     session$sendCustomMessage("countUp", list())
     session$sendCustomMessage("loadDone", list())   # hide the loading overlay
-    # delighters: deep-linkable URL + persist last-site / recents. Only here, on a
-    # real successful load, and only for a true site (never the demo path which
-    # carries no site+window key). updateQueryString fires on load, not per tick.
-    # delighters: deep-linkable URL + persist last-site / recents. Only here, on a
-    # real successful load, and only for a true site (never the demo path). The
-    # localStorage write goes through shinyjs::runjs (a direct client-side eval)
-    # rather than a custom-message handler, so the ring update + the live input
-    # refresh happen in one reliable client call. updateQueryString fires on load,
-    # not per reactive tick.
-    if (!is_demo && !is.null(site_code) && nzchar(site_code)) {
+    # delighters: deep-linkable URL + persist last-site / recents, only here on a
+    # real successful load. The localStorage write goes through shinyjs::runjs (a
+    # direct client-side eval) rather than a custom-message handler, so the ring
+    # update + the live input refresh happen in one reliable client call.
+    # updateQueryString fires on load, not per reactive tick.
+    if (!is.null(site_code) && nzchar(site_code)) {
       # push (not replace) so the browser Back button returns to the previous
       # site or the picker; a load that came from Back/Forward leaves history as is
       if (!isTRUE(from_history))
@@ -579,11 +621,10 @@ server <- function(input, output, session) {
       shinyjs::runjs(sprintf("if(window.smtSaveSite) smtSaveSite(%s);",
                              jsonlite::toJSON(site_code, auto_unbox = TRUE)))
     }
-    # positive confirmation it worked (the demo path shows its own toast)
-    if (!is_demo)
-      showNotification(tagList(bs_icon("check-circle-fill"),
-        HTML(paste0(" Loaded <b>", htmltools::htmlEscape(label), "</b>"))),
-        type = "message", duration = 4)
+    # positive confirmation it worked
+    showNotification(tagList(bs_icon("check-circle-fill"),
+      HTML(paste0(" Loaded <b>", htmltools::htmlEscape(label), "</b>"))),
+      type = "message", duration = 4)
     invisible(TRUE)
   }
 
@@ -921,7 +962,7 @@ server <- function(input, output, session) {
                           ` ` = character(0), check.names = FALSE)
       return(DT::datatable(empty, escape = FALSE, rownames = FALSE,
                            options = list(dom = "t", language = list(emptyTable =
-                             "Pick a species above to see where it was trapped.")))) }
+                             "No bundled site has this species recorded.")))) }
     yrs <- ifelse(is.na(r$year_min) | is.na(r$year_max), "–",
                   ifelse(r$year_min == r$year_max, as.character(r$year_min),
                          sprintf("%d–%d", r$year_min, r$year_max)))
@@ -1077,8 +1118,8 @@ server <- function(input, output, session) {
     }
     rv$tag <- tag
     # keep BOTH pickers (sidebar + the inline Home-Range one) in lockstep
-    if (!identical(input$indiv, tag))   updateSelectizeInput(session, "indiv",   selected = tag)
-    if (!identical(input$indivHR, tag)) updateSelectizeInput(session, "indivHR", selected = tag)
+    if (!identical(input$indiv, tag))   update_indiv_picker("indiv", tag)
+    if (!identical(input$indivHR, tag)) update_indiv_picker("indivHR", tag)
     # Confetti is a "you arrived at a star's dossier" celebration — only on an
     # active navigate (sidebar / leaderboard / dossier), NOT on the quiet in-place
     # picks (Size Lab QC chip, Home-Range inline picker), which set navigate=FALSE.
@@ -1091,6 +1132,7 @@ server <- function(input, output, session) {
   }
 
   observeEvent(input$indiv, {
+    if (is_picker_echo("indiv", input$indiv)) return()
     # clearing the picker returns the dossier to its pick prompt instead of
     # leaving the previous animal on screen
     if (is.null(input$indiv) || input$indiv == "") { rv$tag <- NULL; return() }
@@ -1099,6 +1141,7 @@ server <- function(input, output, session) {
 
   # inline trap-grid picker: change who's tracked WITHOUT leaving Home Range
   observeEvent(input$indivHR, {
+    if (is_picker_echo("indivHR", input$indivHR)) return()
     if (!is.null(input$indivHR) && input$indivHR != "" && !identical(input$indivHR, rv$tag))
       pick_individual(input$indivHR, navigate = FALSE)
   }, ignoreInit = TRUE)
@@ -1563,6 +1606,7 @@ server <- function(input, output, session) {
     click <- function(key) sprintf("Shiny.setInputValue('statClick', '%s', {priority:'event'})", key)
     vb <- function(value, title, icon, accent, key, tip = NULL, pct = FALSE) {
       div(class = "stat-card", style = sprintf("--accent:%s;", accent), title = tip, onclick = click(key),
+        role = "button", tabindex = "0",
         div(class = "stat-icon", bs_icon(icon)),
         div(class = "stat-body",
           div(class = "stat-value",
@@ -1574,7 +1618,6 @@ server <- function(input, output, session) {
     div(
       div(class = "hero-site",
         bs_icon("broadcast-pin"), span(class = "hero-site-label", `data-site` = mode_chr(d$siteID), rv$site_name %||% rv$label),
-        if (isTRUE(rv$is_demo)) span(class = "demo-pill", bs_icon("stars"), " DEMO"),
         span(class = "hero-site-range", fmt_range(cs$date_min, cs$date_max)),
         actionLink("changeSite", tagList(bs_icon("arrow-left-circle"), " change site"),
                    class = "hero-change"),
@@ -1628,6 +1671,14 @@ server <- function(input, output, session) {
     ))
   }
   observeEvent(input$statClick, open_stat_modal(input$statClick))
+  # These two click sources belong to plots that draw only after a site loads
+  # (the driver ranking only once the Population tab opens). plotly checks after
+  # every flush that each source read by event_data() was registered by a drawn
+  # plot, so each new session logged two "source ID ... is not registered"
+  # warnings. Register them up front, exactly as plotly's renderPlotly does
+  # (plotly:::register_plot_events).
+  session$userData$plotlyShinyEventIDs <- unique(c(session$userData$plotlyShinyEventIDs,
+    "plotly_click-speciesBar", "plotly_click-driverRank"))
   # the species bar advertises a click (source = "speciesBar") — wire it to the
   # same ranked species breakdown so the affordance isn't a dead end
   observeEvent(event_data("plotly_click", source = "speciesBar"), open_stat_modal("species"))
@@ -2724,8 +2775,8 @@ server <- function(input, output, session) {
       return(insight_banner("geo-fill", tone = "navy",
         "No between-grid recaptures: every tagged animal stayed on its home grid (high site fidelity)."))
     insight_banner("share-fill", tone = "navy",
-      HTML(sprintf("<span class='ci-hero'>%d</span> of %d tagged individuals were recaptured across <b>2+ grids</b>. Toggle <b>recapture movement</b> (top-right) to see the links: curved lines connect successive capture plots, <i>not</i> tracked routes, and a long gap between the two just means the animal went undetected in between. <a href='#' class='inspect-link' onclick=\"Shiny.setInputValue('showMovers', Math.random(), {priority:'event'}); return false;\">Inspect these %d &raquo;</a>",
-        rf$n_movers, rf$n_tagged, rf$n_movers)))
+      HTML(sprintf("<span class='ci-hero'>%s</span> of %s tagged individuals were recaptured across <b>2+ grids</b>. Toggle <b>recapture movement</b> (top-right) to see the links: curved lines connect successive capture plots, <i>not</i> tracked routes, and a long gap between the two just means the animal went undetected in between. <a href='#' class='inspect-link' onclick=\"Shiny.setInputValue('showMovers', Math.random(), {priority:'event'}); return false;\">Inspect these %s &raquo;</a>",
+        fmt_int(rf$n_movers), fmt_int(rf$n_tagged), fmt_int(rf$n_movers))))
   })
 
   # rows the two QC inspectors are showing, so "Download these rows" writes
@@ -3327,21 +3378,28 @@ server <- function(input, output, session) {
     # WCAG 1.4.3: this is the ONLY on-chart label naming a data gap — it must be
     # legible, not a whisper. dcol() keeps the dark-mode grey but swaps to a
     # ~4.9:1 slate on the light panel; nudged 10->11px as the sole affordance.
-    band_lbls <- lapply(gi, function(k) list(text = "no sampling",
+    # Set vertically: side by side, horizontal labels ran into each other wherever
+    # two gaps sat close (SRER 2021 and 2024 on desktop, every gap on a phone).
+    band_lbls <- lapply(gi, function(k) list(text = "no sampling", textangle = -90,
       x = sdates[k] + (sdates[k + 1] - sdates[k]) / 2, y = 0.5, xref = "x", yref = "paper",
       showarrow = FALSE, font = list(color = dcol("#9aa7b4"), size = 11, family = "Rubik")))
+    # phone width: the one-line note ran past the right axis, so it wraps short
+    narrow <- isTRUE(session$clientData$output_mnkaPlot_width < 500)
     p <- plotly_theme(p) %>% plotly::layout(
       yaxis  = list(title = "MNKA (individuals known alive)", color = acc(), rangemode = "tozero"),
       # #7a8896 was 3.63:1 on white (secondary-axis title/spike/legend note) — under
       # the text gate; muted_ink() clears 4.5:1 on white AND stays legible on navy.
-      yaxis2 = list(title = "captures per 100 trap-nights (site total)", color = muted_ink(),
+      yaxis2 = list(title = if (narrow) "captures / 100 trap-nights" else "captures per 100 trap-nights (site total)",
+                    color = muted_ink(),
                     overlaying = "y", side = "right", gridcolor = "rgba(0,0,0,0)", rangemode = "tozero"),
       xaxis  = list(title = "", showspikes = TRUE, spikemode = "across",
                     spikethickness = 1, spikecolor = "#7a8896", spikedash = "dot"),
       hovermode = "x", margin = list(t = 44), shapes = bands,
-      annotations = c(list(list(text = "⋯ dotted = SITE-TOTAL catch-per-effort · right axis, its own scale (don't compare its height to the coloured per-plot lines)",
-        x = 0, y = 1.08, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom",
-        showarrow = FALSE, font = list(color = muted_ink(), size = 11, family = "Rubik"))), band_lbls)) %>% ctx_anno()
+      annotations = c(list(list(
+        text = if (narrow) "⋯ dotted = site total<br>right axis, own scale"
+               else "⋯ dotted = SITE-TOTAL catch-per-effort · right axis, its own scale (don't compare its height to the coloured per-plot lines)",
+        x = 0, y = 1.08, xref = "paper", yref = "paper", xanchor = "left", yanchor = "bottom", align = "left",
+        showarrow = FALSE, font = list(color = muted_ink(), size = if (narrow) 10 else 11, family = "Rubik"))), band_lbls)) %>% ctx_anno()
     # hidden y3 for the env area: pure background context (y2 already holds CPUE)
     if (!is.null(es))
       p <- p %>% plotly::layout(yaxis3 = c(env_axis_spec(es$layer, show = FALSE),
@@ -3598,7 +3656,7 @@ server <- function(input, output, session) {
     content = function(file) {
       d <- rv$data; req(d)
       cc <- tryCatch(detect_cc(), error = function(e) NULL)
-      render_report_pdf(file, d, rv$label %||% mode_chr(d$siteID), isTRUE(rv$is_demo), cc)
+      render_report_pdf(file, d, rv$label %||% mode_chr(d$siteID), cc = cc)
     },
     contentType = "application/pdf"
   )
@@ -3792,10 +3850,10 @@ server <- function(input, output, session) {
       div(class = "about-card",
         h4("\U0001F43E What this is"),
         p("An (unofficial) explorer for NEON's small-mammal box-trapping data product ",
-          tags$code("DP1.10072.001"), ". Pick a site and date window and the app pulls every published capture, then reconstructs each individual's ", tags$b("capture career"), " from its ear-tag ID.")),
+          tags$code("DP1.10072.001"), ". Pick a site and date window and the app loads every published capture in its bundled NEON release, then reconstructs each individual's ", tags$b("capture career"), " from its ear-tag ID.")),
       div(class = "about-card",
         h4(bs_icon("arrow-repeat"), " How fresh is the data?"),
-        p("Each site ships as a pre-built, compressed bundle. An automated job prepares and validates a new candidate ", tags$b("late on the first Saturday night of each month"), " (around 11 pm Arizona time). It reaches production only after its exact site, schema, index, checksum, package, and offline-start gates pass and the review PR is intentionally merged."),
+        p("Each site ships as a pre-built, compressed bundle. An automated job builds and checks a new candidate ", tags$b("early on the first Saturday of each month"), " (about 6:15 am Arizona time). It goes live only after every site, schema, index, checksum, package and offline-start check passes and a person merges the review pull request."),
         p("The public app is bundle-only for fast, reproducible starts. Local builds that deliberately install the optional NEON fetch tooling can enable ", tags$b("Include provisional"), " to inspect newer, still-unpublished records; that control stays hidden in production.")),
       div(class = "about-card",
         h4(bs_icon("calculator"), " The Chonk Index · what it measures"),
