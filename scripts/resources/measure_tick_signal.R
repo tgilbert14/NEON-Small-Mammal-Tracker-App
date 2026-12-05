@@ -190,14 +190,22 @@ tick_site_years <- function(d, n, identified = NULL, centre, label) {
     ids <- if (all(is.na(x$idn)) || !nrow(x)) NA_real_ else {
       tot <- sum(x$N); if (tot > 0) min(1, sum(pmin(x$lab_id, x$N), na.rm = TRUE) / tot) else NA_real_ }
     all_y <- d[d$year == Y, ]; gaps <- diff(sort(tapply(as.numeric(all_y$date), all_y$bout, stats::median)))
-    why <- c(if (!nin) "no bout in the window"
-             else if (length(kn) < 2 || max(diff(kn)) > MAX_GAP) sprintf("%s days between bouts across the window", if (length(kn) < 2) "no second bout:" else max(diff(kn)))
-             else if (min(kn) > lo + EDGE_REACH || max(kn) < hi - EDGE_REACH) "bouts do not reach both ends of the window",
-             if (sum(a$area) < AREA_FLOOR * med_area) sprintf("%d m2 dragged, under half the usual %d", round(sum(a$area)), round(med_area)),
-             if (length(unique(x$plotID)) < length(pan) - 1L) sprintf("%d of %d plots", length(unique(x$plotID)), length(pan)),
-             if (length(hot)) sprintf("plot %s missing (holds %d%% of this site's nymphs)", paste(hot, collapse = ","), round(100 * max(share[hot]))),
-             if (nolab > MAX_NOLAB) sprintf("%d of %d drags with ticks have no count yet", sum(is.na(pos$n)), nrow(pos)),
-             if (!is.na(ids) && ids < MIN_ID_SHARE) sprintf("%d%% of nymphs identified", round(100 * ids)))
+    f_nowin <- !nin
+    f_gap <- !f_nowin && (length(kn) < 2 || max(diff(kn)) > MAX_GAP)
+    f_edge <- !f_nowin && !f_gap && (min(kn) > lo + EDGE_REACH || max(kn) < hi - EDGE_REACH)
+    f_area <- sum(a$area) < AREA_FLOOR * med_area
+    f_plots <- length(unique(x$plotID)) < length(pan) - 1L
+    f_hot <- length(hot) > 0
+    f_nocount <- nolab > MAX_NOLAB
+    f_id <- !is.na(ids) && ids < MIN_ID_SHARE
+    why <- c(if (f_nowin) "no bout in the window"
+             else if (f_gap) sprintf("%s days between bouts across the window", if (length(kn) < 2) "no second bout:" else max(diff(kn)))
+             else if (f_edge) "bouts do not reach both ends of the window",
+             if (f_area) sprintf("%d m2 dragged, under half the usual %d", round(sum(a$area)), round(med_area)),
+             if (f_plots) sprintf("%d of %d plots", length(unique(x$plotID)), length(pan)),
+             if (f_hot) sprintf("plot %s missing (holds %d%% of this site's nymphs)", paste(hot, collapse = ","), round(100 * max(share[hot]))),
+             if (f_nocount) sprintf("%d of %d drags with ticks have no count yet", sum(is.na(pos$n)), nrow(pos)),
+             if (f_id) sprintf("%d%% of nymphs identified", round(100 * ids)))
     data.frame(year = Y, value = round(val, 3), lo90 = round(ci[1], 3), hi90 = round(ci[2], 3),
       effort_m2 = round(sum(x$area)), bouts = nin, plots = length(unique(x$plotID)), drags = nrow(x),
       zero_drags = sum(x$n == 0), nymphs = round(sum(x$n), 1), ratio_all = round(100 * sum(x$n) / max(1e-9, sum(x$area)), 3),
@@ -205,6 +213,9 @@ tick_site_years <- function(d, n, identified = NULL, centre, label) {
       catch_day = if (sum(x$n) > 0) round(sum(x$sdoy * x$n) / sum(x$n)) else NA_real_,
       id_share = round(ids, 2), no_count_share = round(nolab, 2), field_count_share = round(mean(x$src == "field"), 2),
       bouts_year = length(unique(all_y$bout)), median_gap_days = if (length(gaps)) round(stats::median(gaps)) else NA_real_,
+      nolab_drags = sum(is.na(pos$n)), positive_drags = nrow(pos),
+      fail_cadence = f_nowin | f_gap | f_edge, fail_area = f_area, fail_plots = f_plots, fail_hot_plot = f_hot,
+      fail_no_count = f_nocount, fail_id_share = f_id,
       thin = length(why) > 0, note = paste(why, collapse = "; "), stringsAsFactors = FALSE)
   })
   r <- do.call(rbind, out); attr(r, "panel") <- pan; attr(r, "hot") <- round(share, 2); r
@@ -256,8 +267,19 @@ run_drag <- function(x, site) {
     yearly <- rbind(yearly, data.frame(site = site, year = p$year, signal = signal, value = p$value, unit = "nymphs/100 m2",
       lo90 = p$lo90, hi90 = p$hi90, effort = p$effort_m2, effort_unit = "m2 dragged", bouts = p$bouts, plots = p$plots,
       drags = p$drags, zero_drags = p$zero_drags, nymphs = p$nymphs, id_share = p$id_share, no_count_share = p$no_count_share,
-      field_count_share = p$field_count_share, catch_day = p$catch_day, thin = p$thin, note = p$note, stringsAsFactors = FALSE))
+      field_count_share = p$field_count_share, catch_day = p$catch_day, ratio_all = p$ratio_all, peak_bout = p$peak_bout,
+      bouts_year = p$bouts_year, median_gap_days = p$median_gap_days, positive_drags = p$positive_drags,
+      nolab_drags = p$nolab_drags, fail_cadence = p$fail_cadence, fail_area = p$fail_area, fail_plots = p$fail_plots,
+      fail_hot_plot = p$fail_hot_plot, fail_no_count = p$fail_no_count, fail_id_share = p$fail_id_share,
+      thin = p$thin, note = p$note, stringsAsFactors = FALSE))
+    s0 <- CROSS_YEAR[site]; s0 <- if (is.na(s0)) 1L else unname(s0)
+    usual <- format(as.Date(sprintf("2019-%02d-01", s0)) - (s0 > 1L) * 365 + centre - 1L, "%m-%d")
     summ <- rbind(summ, data.frame(site = site, signal = signal, species = s, window_centre_day = centre,
+      usual_date = usual, panel_plots = length(attr(p, "panel")),
+      pass_cadence = sum(!p$fail_cadence), pass_area = sum(!p$fail_area), pass_plots = sum(!p$fail_plots),
+      pass_hot_plot = sum(!p$fail_hot_plot), pass_no_count = sum(!p$fail_no_count), pass_id_share = sum(!p$fail_id_share),
+      pass_years = paste(ok$year, collapse = " "),
+      positive_drags_no_lab_row = sum(d$src == "unknown"),
       years = nrow(p), years_pass = nrow(ok), first_pass = if (nrow(ok)) min(ok$year) else NA, last_pass = if (nrow(ok)) max(ok$year) else NA,
       min = if (nrow(ok)) min(ok$value) else NA, median = if (nrow(ok)) stats::median(ok$value) else NA, max = if (nrow(ok)) max(ok$value) else NA,
       cv = if (nrow(ok) > 1) round(stats::sd(ok$value) / max(1e-9, mean(ok$value)), 2) else NA, nymphs_total = round(sum(p$nymphs)),
@@ -298,12 +320,17 @@ run_pathogen <- function(p, tax, site) {
 pull <- function(dp, site, cache) {
   f <- file.path(cache, sprintf("%s_%s.rds", dp, site))
   if (file.exists(f)) return(readRDS(f))
-  tok <- Sys.getenv("NEON_TOKEN", "")
+  tok <- trimws(Sys.getenv("NEON_TOKEN", ""))
   if (nchar(tok) < 10) stop("NEON_TOKEN is not set; NEON data endpoints refuse anonymous requests.")
   stopifnot(utils::packageVersion("neonUtilities") >= "4.0.1")
+  # neonUtilities 4.0.x sets its API base URL in .onAttach, so the package must be attached:
+  # with only `neonUtilities::` every request goes to a relative URL and reports "No response".
+  if (!"package:neonUtilities" %in% search()) suppressPackageStartupMessages(library(neonUtilities))
   x <- neonUtilities::loadByProduct(dpID = dp, site = site, package = "basic", check.size = FALSE,
                                     include.provisional = TRUE, token = tok)
-  x <- lapply(x[grepl("^(tck_fielddata|tck_taxonomyProcessed|tck_pathogen)$", names(x))], as.data.frame)
+  if (is.null(x)) stop("loadByProduct returned nothing (neonUtilities: 'No response')")
+  # keep every table, the variables file and the issue log, so later work needs no second pull
+  x <- lapply(x[vapply(x, is.data.frame, logical(1))], as.data.frame)
   saveRDS(x, f); Sys.sleep(2); x
 }
 write_out <- function(tab, dir, name) { if (is.null(tab) || !nrow(tab)) return(invisible())
@@ -386,27 +413,52 @@ args <- commandArgs(trailingOnly = TRUE)
 if (length(args) && args[1] == "--selftest") { selftest(); quit(save = "no", status = 0) }
 if (!length(args)) stop("usage: measure_tick_signal.R <cache_dir> [drag|pathogen|both] [SITE ...]")
 cache <- args[1]; dir.create(cache, showWarnings = FALSE, recursive = TRUE)
-outdir <- file.path(cache, "out"); dir.create(outdir, showWarnings = FALSE)
+# RS_OUT_DIR (the measurement workflow) or <cache_dir>/out
+outdir <- Sys.getenv("RS_OUT_DIR", file.path(cache, "out")); dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
 what <- if (length(args) >= 2) args[2] else "both"; only <- args[-(1:2)]
-sites <- if (length(only)) intersect(SITES, only) else SITES
-fails <- 0L; Y <- NULL; S <- NULL; E <- NULL; P <- NULL
+sites <- if (length(only) && !identical(toupper(only), "ALL")) intersect(SITES, toupper(only)) else SITES
+sh <- Sys.getenv("RS_SHARD", "")                           # "i/n": every n-th site starting at i, for parallel jobs
+if (grepl("^[0-9]+/[0-9]+$", sh)) { k <- as.integer(strsplit(sh, "/")[[1]]); sites <- sites[(seq_along(sites) - 1L) %% k[2] == k[1] - 1L] }
+cat(sprintf("R %s; neonUtilities %s; sites %s; results to %s\n", getRversion(),
+    tryCatch(as.character(utils::packageVersion("neonUtilities")), error = function(e) "not installed"),
+    paste(sites, collapse = " "), outdir))
+record_values <- function(site, d, tab, fields) do.call(rbind, lapply(intersect(fields, names(d)), function(fl) {
+  t <- table(as.character(d[[fl]]), useNA = "ifany")
+  data.frame(site = site, product = DRAG, table = tab, field = fl, value = ifelse(is.na(names(t)), "<NA>", names(t)),
+             n = as.integer(t), stringsAsFactors = FALSE) }))
+fails <- 0L; Y <- NULL; S <- NULL; E <- NULL; P <- NULL; V <- NULL; ST <- NULL
 for (s in sites) {
-  x <- tryCatch(pull(DRAG, s, cache), error = function(e) { cat("  ERROR pull", s, conditionMessage(e), "\n"); NULL })
-  r <- if (is.null(x)) NULL else if (what %in% c("drag", "both"))
-    tryCatch(run_drag(x, s), error = function(e) { cat("  ERROR", s, conditionMessage(e), "\n"); NULL }) else list()
-  if (is.null(r)) { fails <- fails + 1L; if (fails >= 3L) stop("Three sites failed; stopping instead of retrying."); next }
-  Y <- rbind(Y, r$yearly); S <- rbind(S, r$summary); E <- rbind(E, r$effort)
-  if (what %in% c("pathogen", "both")) {
-    q <- tryCatch({ px <- pull(PATHO, s, cache); run_pathogen(px$tck_pathogen, x$tck_taxonomyProcessed, s) },
-                  error = function(e) { cat("  pathogen:", s, conditionMessage(e), "\n"); NULL })
-    P <- rbind(P, q)
+  t0 <- Sys.time(); status <- "ok"
+  x <- tryCatch(pull(DRAG, s, cache), error = function(e) { status <<- paste("ERROR pull:", conditionMessage(e)); cat("  ERROR pull", s, conditionMessage(e), "\n"); NULL })
+  if (!is.null(x)) {
+    V <- rbind(V, record_values(s, x$tck_fielddata %||% data.frame(), "tck_fielddata",
+                 c("targetTaxaPresent", "samplingImpractical", "samplingMethod", "sampleCondition", "dataQF", "release")),
+                  record_values(s, x$tck_taxonomyProcessed %||% data.frame(), "tck_taxonomyProcessed",
+                 c("sexOrAge", "taxonRank", "scientificName", "sampleCondition", "dataQF", "identificationQualifier", "release")))
+    if (is.null(x$tck_fielddata) || !nrow(x$tck_fielddata)) { status <- "no drag rows"; x <- NULL }
   }
+  r <- if (is.null(x)) NULL else if (what %in% c("drag", "both"))
+    tryCatch(run_drag(x, s), error = function(e) { status <<- paste("ERROR:", conditionMessage(e)); cat("  ERROR", s, conditionMessage(e), "\n"); NULL }) else list()
+  if (!is.null(r)) {
+    Y <- rbind(Y, r$yearly); S <- rbind(S, r$summary); E <- rbind(E, r$effort)
+    if (what %in% c("pathogen", "both")) {
+      q <- tryCatch({ px <- pull(PATHO, s, cache); run_pathogen(px$tck_pathogen, x$tck_taxonomyProcessed, s) },
+                    error = function(e) { cat("  pathogen:", s, conditionMessage(e), "\n"); NULL })
+      P <- rbind(P, q)
+    }
+  }
+  ST <- rbind(ST, data.frame(site = s, product = DRAG, status = status,
+    minutes = round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), stringsAsFactors = FALSE))
+  write_out(Y, outdir, "tick_signal_yearly.csv"); write_out(S, outdir, "tick_site_summary.csv")
+  write_out(E, outdir, "tick_effort_yearly.csv"); write_out(P, outdir, "tick_pathogen_yearly.csv")
+  write_out(V, outdir, "tick_value_strings.csv"); write_out(ST, outdir, "tick_site_status.csv")
+  if (startsWith(status, "ERROR")) { fails <- fails + 1L; if (fails >= 3L) stop("Three sites failed; stopping instead of retrying.") }
 }
-write_out(Y, outdir, "tick_signal_yearly.csv"); write_out(S, outdir, "tick_site_summary.csv")
-write_out(E, outdir, "tick_effort_yearly.csv"); write_out(P, outdir, "tick_pathogen_yearly.csv")
 if (!is.null(S)) {
   sp <- S[S$signal != "tick_nymph_all", ]
   cat(sprintf("\nSites with a species signal: %d. With at least 6 passing years: %d (%s).\n", length(unique(sp$site)),
       length(unique(sp$site[sp$years_pass >= 6])), paste(sort(unique(sp$site[sp$years_pass >= 6])), collapse = " ")))
   cat("Signals by species:\n"); print(table(sp$species, passing6 = sp$years_pass >= 6))
 }
+if (fails > 0L) { cat(sprintf("\n%d site(s) failed; see tick_site_status.csv\n", fails)); quit(save = "no", status = 1) }
+cat("\nDONE\n")
