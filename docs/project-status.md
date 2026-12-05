@@ -13,7 +13,7 @@ As of: 2026-12-05 (UTC) · Version: `main` @ `10d2018` (2026-12-05, PR #102) · 
 |---|---|---|
 | Live app | https://019ec337-7100-317e-5052-c3bf32ffcb79.share.connect.posit.cloud/ | TG-Data-Apps `monitoring/sites.tsv` |
 | Cover | https://tgilbert14.github.io/NEON-Small-Mammal-Tracker-App/ | |
-| Deployed revision | `10d2018`, whose app files equal `1dea916`'s (#102 changed CI files and one manifest `Built` stamp). The live `ddl-build` `m-44795b276508675998dc9ab3a890838a` equals main's file digest (checked 2026-12-05); title, lang and the SRER stat cards checked 2026-12-04 | `post-deploy.yml` on each merge waits for the live `ddl-build` meta to match the merged tree |
+| Deployed revision | `10d2018`, whose app files equal `1dea916`'s (#102 changed CI files and one manifest `Built` stamp). The live `ddl-build` `m-44795b276508675998dc9ab3a890838a` equals main's file digest (checked 2026-12-05); title, lang and the SRER stat cards checked 2026-12-04 | `live.yml` on each merge waits for the live `ddl-build` meta to match the merged tree |
 | NEON product | `DP1.10072.001` · `RELEASE-2026` · DOI https://doi.org/10.48443/a83h-tb34 | `data/bundle_meta.json` (written by the producer from the finish PR on) |
 | Data through | `2024-11-12` (records 2013-06-19 to 2024-11-12, 46 sites) | the landing view; NEON publishes newer data only as PROVISIONAL, which the app does not bundle |
 | Review branch | `automation/small-mammal-data-refresh` was merged as PR #101 and holds no candidate (0 ahead, 1 behind `main`, 2026-12-04) | `gh api repos/tgilbert14/NEON-Small-Mammal-Tracker-App/compare/main...automation/small-mammal-data-refresh` |
@@ -25,7 +25,6 @@ As of: 2026-12-05 (UTC) · Version: `main` @ `10d2018` (2026-12-05, PR #102) · 
 ## Now (P1: blocks a ship, a refresh, a demo or a user)
 
 - [ ] Confirm the first-week scheduled refresh at 2026-12-05 13:17 UTC passes its pull-plan step, the first run with #102's fix (it should skip the pull because the bundles already carry `RELEASE-2026`, schema 2, and still rebuild the indexes). If it fails, dispatch one full refresh (`skip_download` false) so December is not a missed month. Then rerun the suite probe: the maintainer queue (TG-Data-Apps #143, updated 2026-11-30) lists October and November as missed months for this app, because the 2026-10-26 full run (40346798927) was dispatched on the `finish/small-mammal-2026-10` branch, not on `main`. If those rows remain, dispatch one full refresh on `main` · owner `Tim` · evidence: the run list for `refresh-data.yml` and the probe
-- [ ] Merge the polish PR #103 once CI is green on its head: it fixes a live defect (after any earlier pick, an animal past the picker's first 1000 options opens an empty dossier or QC card at 31 of 46 sites). Then confirm `post-deploy.yml` passes on the merged revision · owner `Tim` · evidence: the PR's CI and the post-deploy run
 
 ## Next (P2: real, not urgent)
 

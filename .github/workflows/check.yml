@@ -1,0 +1,98 @@
+name: check
+
+# The one check a change has to pass. This file is the same in every NEON
+# Shiny app: change the suite template and sync it, never one repo's copy.
+# What differs per app is in ci/app.conf, ci/packages.txt and ci/test.sh.
+# ci/README.md explains each step and how to run it on your own machine.
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    # A run with a warm package cache takes under 10 minutes. The first run
+    # after the cache is dropped compiles the geospatial packages (about 25).
+    timeout-minutes: 60
+    env:
+      OPENBLAS_CORETYPE: Haswell
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          # Two commits, so a pull request's merge commit can be compared
+          # with its base to see whether only documentation changed.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Read settings and decide what to run
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: bash ci/plan.sh
+
+      - name: Lint workflows and scripts
+        run: bash ci/static.sh
+
+      - name: Set up R
+        if: steps.plan.outputs.full == 'true'
+        uses: r-lib/actions/setup-r@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
+        with:
+          r-version: ${{ steps.plan.outputs.r_version }}
+          use-public-rspm: false
+          # Every package comes from the dated snapshot. Without this line
+          # setup-r adds a moving CRAN mirror and the newest release of any
+          # unpinned package gets installed.
+          cran: ${{ steps.plan.outputs.snapshot }}
+
+      - name: Install packages
+        id: packages
+        if: steps.plan.outputs.full == 'true'
+        uses: r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
+        with:
+          packages: ${{ steps.plan.outputs.packages }}
+          pak-version: stable
+          dependencies: '"hard"'
+          cache-version: ${{ steps.plan.outputs.cache_version }}
+          cache: always
+          install-pandoc: "false"
+          install-quarto: "false"
+
+      # From here on a failed step does not stop the later ones, so one run
+      # reports everything that is wrong.
+      - name: Parse every R file
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: Rscript --vanilla ci/parse.R
+
+      - name: Run the app's tests
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: bash ci/test.sh
+
+      - name: Start the app and load its first page
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: bash ci/boot.sh
+
+      - name: Check manifest.json
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: bash ci/manifest.sh
+
+      - name: Keep the manifest this run generated
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: manifest
+          path: ${{ runner.temp }}/manifest.generated.json
+          if-no-files-found: ignore
+          retention-days: 7
