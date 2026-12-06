@@ -807,10 +807,13 @@ server <- function(input, output, session) {
     # sent here, "ready" reached the browser first, the overlay lifted, and a tab
     # chosen in that moment was switched back to `land` when the flush arrived.
     # The browser handles messages in order, so by "ready" the tab switch and the
-    # input updates are applied and the hero has its values.
+    # input updates are applied and the hero has its values. ok = TRUE marks a
+    # load that opened a site: only then does the browser move focus to the hero
+    # band (refused, empty and failed loads, and a site that is already open,
+    # send loadDone without it).
     session$onFlushed(function() {
       session$sendCustomMessage("countUp", list())
-      session$sendCustomMessage("loadDone", list())   # hide the loading overlay
+      session$sendCustomMessage("loadDone", list(ok = TRUE))   # hide the loading overlay
     }, once = TRUE)
     # delighters: deep-linkable URL + persist last-site / recents, only here on a
     # real successful load. The localStorage write goes through shinyjs::runjs (a
@@ -1908,7 +1911,8 @@ server <- function(input, output, session) {
         ))
     }
 
-    div(
+    # .hero-band: where focus lands after a load that opened a site (www/app.js)
+    div(class = "hero-band",
       div(class = "hero-site",
         bs_icon("broadcast-pin"), span(class = "hero-site-label", `data-site` = mode_chr(d$siteID), rv$site_name %||% rv$label),
         span(class = "hero-site-range", fmt_range(cs$date_min, cs$date_max)),

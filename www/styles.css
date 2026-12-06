@@ -311,6 +311,10 @@ body {
 }
 .stat-body { min-width: 0; }
 .stat-card:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* focus target after a load (tabindex=-1): the picker's ring (.picker-start)
+   for keyboard users, none for pointer users */
+#heroStats .hero-band:focus-visible { outline: 3px solid var(--sky); outline-offset: 6px; border-radius: 8px; }
+#heroStats .hero-band:focus:not(:focus-visible) { outline: none; }
 .stat-card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -10px var(--shadow); }
 .stat-icon { font-size: 18px; color: #fff; background: var(--accent); width: 42px; height: 42px;
   border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none;

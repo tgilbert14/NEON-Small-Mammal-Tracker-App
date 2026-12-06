@@ -230,6 +230,56 @@ function smtLoadDone() {
   if (ov) ov.style.display = "none";
 }
 
+// ---- after a load that opened a site: focus on the hero band ---------------
+// from tgilbert14/NEON-Mosquito-Pulse@aa0426a www/app.js (smtFocusHeroBand,
+// smtFocusHeroOnNextRender), with the guard from
+// tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App@0adbb69 app.R (wcFocusBand).
+// The loadDone handler calls this only when the server says {ok: true}, so a
+// refused load moves no focus. A person already on a visible control outside
+// the splash and the map popup keeps their focus and their place on the page.
+// The band takes focus without scrolling; only when its top is off screen (a
+// picker load leaves the page where the map was) does the page go to the top,
+// where the band sits under the top bar. A scroll still running at that moment
+// (a fling, or a smooth scroll) is stopped first, so a band that was on screen
+// when it took focus stays on screen.
+function smtFocusHeroBand() {
+  var band = document.querySelector("#heroStats .hero-band");
+  if (!band) return false;
+  var a = document.activeElement;
+  var inUse = !!a && a !== document.body && a !== document.documentElement && a !== band &&
+    document.contains(a) && a.getClientRects().length > 0 &&
+    !(a.closest && (a.closest("#splash") || a.closest(".leaflet-popup")));
+  if (inUse) return true;
+  try { window.scrollTo({ top: window.scrollY, left: window.scrollX, behavior: "instant" }); } catch (err) {}
+  var top = band.getBoundingClientRect().top;
+  band.setAttribute("tabindex", "-1");
+  try { band.focus({ preventScroll: true }); } catch (err) { band.focus(); }
+  if (top < 0 || top >= window.innerHeight) window.scrollTo(0, 0);
+  return true;
+}
+// The server sends loadDone after the flush that renders the hero, so the band
+// is normally in place; if it is not, the focus waits for the hero's next render.
+var smtHeroFocusOff = null;
+function smtFocusHeroOnNextRender() {
+  if (!window.jQuery) return;
+  if (smtHeroFocusOff) smtHeroFocusOff();
+  var expiry = null;
+  var handler = function (e) {
+    if (e.name !== "heroStats") return;
+    smtHeroFocusOff();
+    // shiny:value fires before the new HTML is in the DOM; wait one frame
+    setTimeout(smtFocusHeroBand, 0);
+  };
+  smtHeroFocusOff = function () {
+    jQuery(document).off("shiny:value", handler);
+    clearTimeout(expiry);
+    smtHeroFocusOff = null;
+  };
+  jQuery(document).on("shiny:value", handler);
+  // one-shot: if the hero never re-renders for this load, stop listening
+  expiry = setTimeout(function () { if (smtHeroFocusOff) smtHeroFocusOff(); }, 15000);
+}
+
 // (The site report card is now a server-side PDF streamed by a Shiny
 //  downloadHandler — output$reportPdf, via the hero downloadLink — so the old
 //  browser-print path (smtPrintReport) has been removed.)
@@ -346,7 +396,15 @@ whenShinyReady(function () {
     Shiny.addCustomMessageHandler("confetti", function (msg) {
       rodentConfetti(msg && msg.big);
     });
-    Shiny.addCustomMessageHandler("loadDone", function (_msg) { smtLoadDone(); });
+    // Ready: lift the overlay. After a load that opened a site ({ok: true}),
+    // focus moves to the hero band; a refused load sends no ok and moves none.
+    Shiny.addCustomMessageHandler("loadDone", function (msg) {
+      smtLoadDone();
+      if (msg && msg.ok) {
+        if (smtHeroFocusOff) smtHeroFocusOff();
+        if (!smtFocusHeroBand()) smtFocusHeroOnNextRender();
+      }
+    });
     // (smtSaveSite — the localStorage write — is a top-level function the server
     //  calls via shinyjs::runjs, defined above; no custom handler needed here.
     //  The shiny:connected READ that delivers smtLastSite + smtRecents to the
