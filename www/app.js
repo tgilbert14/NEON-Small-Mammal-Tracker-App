@@ -213,11 +213,15 @@ function smtLoadStart(label) {
   // with no user gesture, and Chrome logs a console error for that vibrate
   var ua = navigator.userActivation;
   if (navigator.vibrate && ua && ua.hasBeenActive) { try { navigator.vibrate(12); } catch (e) {} }
+  // Safety net so it can never stick: a note at 90 s, then the lift 5 s later.
+  // Each step stores its timer in smtSafetyTimer, so smtLoadDone() and the next
+  // smtLoadStart() clear whichever step is pending and an earlier load's lift
+  // cannot close a later load's overlay.
   clearTimeout(smtSafetyTimer);
-  smtSafetyTimer = setTimeout(function () {  // safety net so it can never stick
+  smtSafetyTimer = setTimeout(function () {
     var note = document.querySelector(".load-note");
     if (note) note.textContent = "Still working. A large site or a slow NEON Portal can take a bit. You can close this and try again.";
-    setTimeout(smtLoadDone, 5000);
+    smtSafetyTimer = setTimeout(smtLoadDone, 5000);
   }, 90000);
 }
 function smtLoadDone() {

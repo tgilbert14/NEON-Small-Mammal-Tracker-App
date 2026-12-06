@@ -151,8 +151,8 @@ check(!is.null(ob) && any(ob$kind == "loadDone") && all(ob$flushed[ob$kind == "l
 
 # ---- www/app.js ----------------------------------------------------------------
 # Only the server's loadDone lifts the overlay. The 95-second safety net
-# (setTimeout(smtLoadDone, 5000) inside smtLoadStart) passes the function, it
-# does not call it, and is not counted.
+# (smtSafetyTimer = setTimeout(smtLoadDone, 5000) inside smtLoadStart) passes the
+# function, it does not call it, and is not counted.
 js <- readLines("www/app.js", warn = FALSE)
 code <- js[!grepl("^\\s*(//|/\\*|\\*)", js)]
 calls <- grep("smtLoadDone\\s*\\(", code, value = TRUE)
@@ -164,5 +164,45 @@ start <- grep("^function animateCount\\(", js)
 end <- if (length(start) == 1L) start - 1L + which(grepl("^\\}", js[start:length(js)]))[1] else NA
 check(length(start) == 1L && !is.na(end) && !any(grepl("smtLoadDone", js[start:end], fixed = TRUE)),
       "www/app.js: the hero count-up (animateCount) does not lift the overlay")
+
+# 5. The safety net (2026-12-06). When no loadDone comes, smtLoadStart() shows a
+#    note at 90 s and lifts the overlay 5 s later. Each step's timer is stored in
+#    smtSafetyTimer, which smtLoadDone() and the next smtLoadStart() clear first.
+#    The 5 s lift used to be an unstored setTimeout inside the 90 s callback, so a
+#    late loadDone and a new start inside those 5 s let the earlier load's lift
+#    close the new load's overlay. These three checks fail on main 2f0087c.
+src <- paste(js, collapse = "\n")
+src <- gsub("/\\*.*?\\*/", "", src, perl = TRUE)                   # block comments out
+src <- gsub("(^|[^:\"'\\\\])//[^\n]*", "\\1", src, perl = TRUE)    # line comments out
+body_of <- function(src, name) {
+  at <- regexpr(sprintf("function %s(", name), src, fixed = TRUE)
+  if (at < 0) return("")
+  chars <- strsplit(substring(src, at), "")[[1]]
+  open <- match("{", chars)
+  if (is.na(open)) return("")
+  depth <- 0L
+  for (i in seq.int(open, length(chars))) {
+    if (chars[i] == "{") depth <- depth + 1L
+    if (chars[i] == "}") {
+      depth <- depth - 1L
+      if (depth == 0L) return(paste(chars[(open + 1L):(i - 1L)], collapse = ""))
+    }
+  }
+  ""
+}
+count_of <- function(x, re) sum(gregexpr(re, x, perl = TRUE)[[1]] > 0)
+load_start <- body_of(src, "smtLoadStart")
+load_done <- body_of(src, "smtLoadDone")
+n_set <- count_of(load_start, "\\bsetTimeout\\s*\\(")
+n_kept <- count_of(load_start, "\\bsmtSafetyTimer\\s*=\\s*setTimeout\\s*\\(")
+check(n_set >= 2L && n_kept == n_set,
+      sprintf("www/app.js: every timer smtLoadStart() sets is stored in smtSafetyTimer (%d of %d)", n_kept, n_set))
+lift_re <- "\\bsmtSafetyTimer\\s*=\\s*setTimeout\\s*\\(\\s*smtLoadDone\\s*,\\s*5000\\s*\\)"
+check(count_of(src, "\\bsetTimeout\\s*\\(\\s*smtLoadDone\\b") == 1L && count_of(load_start, lift_re) == 1L,
+      "www/app.js: the one timed lift is smtSafetyTimer = setTimeout(smtLoadDone, 5000), inside smtLoadStart()")
+clear_at <- regexpr("clearTimeout(smtSafetyTimer)", load_start, fixed = TRUE)
+set_at <- regexpr("smtSafetyTimer = setTimeout(", load_start, fixed = TRUE)
+check(grepl("^\\s*clearTimeout\\(smtSafetyTimer\\);", load_done) && clear_at > 0 && set_at > clear_at,
+      "www/app.js: smtLoadDone() clears smtSafetyTimer first, and smtLoadStart() clears it before setting it")
 
 cat(sprintf("\nAll %d ready-signal checks passed.\n", passed))
