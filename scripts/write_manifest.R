@@ -35,6 +35,7 @@ appFiles <- c(
   list.files("R", pattern = "\\.R$", full.names = TRUE),
   list.files("www", recursive = TRUE, full.names = TRUE),
   Sys.glob("data/*.rds"),                                       # precomputed indexes
+  "data/driver_priors.csv",         # the stated driver table R/climate.R reads beside climate.rds
   Sys.glob("data/*.json"),          # provenance: bundle_meta.json, neon_issue_log.json
   list.files("data/sites", pattern = "\\.rds$", full.names = TRUE),
   list.files("data/env",   pattern = "\\.rds$", full.names = TRUE),   # env overlays

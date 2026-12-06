@@ -15,6 +15,17 @@ Rscript --vanilla scripts/test_provenance.R
 Rscript --vanilla scripts/test_server.R
 # The shared climate method: settings, seasons, the stated driver table.
 Rscript --vanilla scripts/test_climate.R
+# The layer, the table and the weather file are the release's, and Connect
+# publishes all three; the message names the file and the fix.
+Rscript --vanilla -e 'source("R/climate.R"); climate_ci_check("data", "terrestrial", "mammal_cpue")'
+# The aquatic weather file is built here (scripts/refresh_climate.R --aquatic)
+# but ships only in Water Chemistry and Inverts, and data/*.rds would publish it.
+for f in data/climate_aquatic.rds data/aquatic_settings.csv; do
+  if [[ -e "$f" ]]; then
+    echo "$f does not belong in this app: build it with CLIMATE_OUT set outside data/, then copy it to the aquatic apps." >&2
+    exit 1
+  fi
+done
 
 # The committed search and site indexes must be what the committed site
 # bundles produce.

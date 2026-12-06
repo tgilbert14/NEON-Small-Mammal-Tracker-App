@@ -1690,3 +1690,47 @@ Driver implication, and next action.
   2026-12-05 13:17 UTC scheduled refresh passes its pull-plan step; if it fails, dispatch one
   full refresh. Proposals not done are in `docs/project-status.md` (failure-notify job, one
   "individuals" definition, the Legends label).
+
+### 2026-12-05 - shared climate layer 2026-12-3 / [Claude]
+
+- **Starting state:** branch `drivers/2026-12-3` cut from `origin/main` `58f9373` (PR #111
+  merged) in a separate worktree. The live `ddl-build` is `m-e2b74b157225e27571e8795ed51240f9`,
+  the digest of `58f9373`'s manifest, so live runs the 2026-12-1 layer (measured 2026-12-05).
+- **Changed files and classification:** card text and one tier; no bundle, index, estimator or
+  exported column changed.
+  - Release copies, checked by md5: `R/climate.R` (bb8fc3a7), `data/driver_priors.csv`
+    (1d82047d), `scripts/test_climate.R` (bd4ad47a); `data/climate.rds` already the release file
+    (7996ccc3). The producer: `scripts/refresh_climate.R` (8f24ff05), new
+    `scripts/aquatic_sites.csv` (da828f26) and `scripts/make_aquatic_sites.R` (ce81d263).
+  - Publish list: `data/driver_priors.csv` joins `APP_FILES` (`ci/app.conf`) and the manifest
+    writer; `manifest.json` from `node ci/manifest.mjs fix`. The layer now reads the table beside
+    `climate.rds` and hides the cards when it is missing; before the fix `climate_ci_check`
+    stopped with "manifest.json does not list data/driver_priors.csv".
+  - `ci/test.sh`: `climate_ci_check("data", "terrestrial", "mammal_cpue")` after the climate
+    test, and a stop when `data/climate_aquatic.rds` or `data/aquatic_settings.csv` is in this
+    app (the aquatic build runs here; `data/*.rds` would publish it).
+  - `server.R` one-click scatter note and `scripts/test_server.R` SOAP pin: "5 of 6 year-pairs so
+    far." (years for a same-year driver), the card's own sentence.
+- **Card changes against live (all 46 sites, committed feed; equal to the release's
+  `golden_2026-12-3.rds`):** STER supported to suggestive, "Suggestive, not settled, because the
+  expectation was stated with low confidence: p = 0.002 for this one stated test and 0.004 when
+  all 3 seasonal drivers on this card are counted."; eight no-driver reasons reworded (ABBY, WREF,
+  DELA, DSNY, JERC, LENO, OSBS, TALL); eleven "No clear link yet ... A record this short can only
+  show one beyond about r = ..." lines; SRER and KONZ "Suggestive, not settled: p = ..." (was a
+  full stop before p); SOAP and TEAK "n of 6 year-pairs so far."
+- **Refresh:** the producer packs all of `data/` from the checkout and the publisher unpacks it
+  after its wipe, so `climate.rds` and `driver_priors.csv` survive; the regenerated manifest now
+  lists both.
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2, Node 24.20.0, Playwright 1.62.1,
+  actionlint 1.7.12. `BOOT_PORT=7411 bash ci/local.sh` PASS (climate 86 passed, 5 skipped;
+  server 72; helpers 80; `verify_bundle.R` 62 passed, 0 failed). Headless Chromium at 1440 and
+  390 px, SRER, STER, SOAP, HARV: the card and its detail show the lines above, 0 console errors,
+  0 zero-width widgets. PUUM has no bundle here, so no card. Screens in the polish workspace's
+  `shots/drivers-v3/small-mammal/`, outside the repo.
+- **Residual risks:** `assets/highlight-climate-driver*.png` still show the 2026-12-1 SRER
+  caveat ("Suggestive, not settled. p = ..."). On a phone the card can wrap between "r" and
+  "= +0.84", and between "p" and "= 0.002" (shared layer spacing).
+- **Driver implication:** `CONTEXT` / NO DRIVER BYTE CHANGE: the Atlas feed is unchanged; the
+  Atlas takes the same layer in its own sync.
+- **Next action:** green CI on the pull request head, a person merges, then confirm the live
+  `ddl-build` moves to this branch's manifest digest and the STER card reads suggestive.

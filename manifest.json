@@ -3112,6 +3112,9 @@
     "data/climate.rds": {
       "checksum": "7996ccc3a5c60d351502d88b960cac1c"
     },
+    "data/driver_priors.csv": {
+      "checksum": "1d82047d27a7f57f1f1b57ea79518138"
+    },
     "data/env/ABBY.rds": {
       "checksum": "7ab41721cc285cd950c65775f7c43658"
     },
@@ -3404,7 +3407,7 @@
       "checksum": "dbf18f5b90a3352d05840dce91119a23"
     },
     "R/climate.R": {
-      "checksum": "969b6ac65549e6843dacb51fe1747588"
+      "checksum": "bb8fc3a7c76767fb7a75c3b961291e2b"
     },
     "R/helpers.R": {
       "checksum": "f5d09fed8a65fa8bb71a2fd00cfd0fc8"
@@ -3422,7 +3425,7 @@
       "checksum": "9336d112293f9e6daadf0cb5aa5657f4"
     },
     "server.R": {
-      "checksum": "6a94bdc1de2a33a050d755b5d01bd0a6"
+      "checksum": "d46d36fd4046490aa523f5427ff0ee88"
     },
     "ui.R": {
       "checksum": "c422b263a8eec965d90a5546475a292c"
