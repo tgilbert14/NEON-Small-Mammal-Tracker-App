@@ -8,6 +8,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 node scripts/check_custom_message_handlers.mjs
 node scripts/check_cover.mjs
 node scripts/check_in_app_landing.mjs
+# Dialog titles and site codes stay readable on the header bar in both themes.
+node scripts/check_dialog_header.mjs
 # A tab chosen the moment a site is ready stays chosen: the ready messages go
 # out after the flush that switches tabs. The browser version of this check is
 # scripts/check_tab_after_load.mjs, run against a started app.
