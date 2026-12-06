@@ -28,6 +28,9 @@ Rscript --vanilla scripts/test_climate.R
 # The layer, the table and the weather file are the release's, and Connect
 # publishes all three; the message names the file and the fix.
 Rscript --vanilla -e 'source("R/climate.R"); climate_ci_check("data", "terrestrial", "mammal_cpue")'
+# The card's lines reach the page through climate_nbsp(), so a phone does not
+# break "r = +0.65" or "16 °C" across two lines.
+Rscript --vanilla scripts/test_climate_card.R
 # The aquatic weather file is built here (scripts/refresh_climate.R --aquatic)
 # but ships only in Water Chemistry and Inverts, and data/*.rds would publish it.
 for f in data/climate_aquatic.rds data/aquatic_settings.csv; do
