@@ -208,6 +208,16 @@ clear_at <- regexpr("clearTimeout(smtSafetyTimer)", load_start, fixed = TRUE)
 set_at <- regexpr("smtSafetyTimer = setTimeout(", load_start, fixed = TRUE)
 check(grepl("^\\s*clearTimeout\\(smtSafetyTimer\\);", load_done) && clear_at > 0 && set_at > clear_at,
       "www/app.js: smtLoadDone() clears smtSafetyTimer first, and smtLoadStart() clears it before setting it")
+# The 90 s step rewrites the overlay's note and nothing put it back, so after one
+# slow load every later load in the session opened with "Still working..." from
+# its first second. smtLoadStart() now keeps the page's own note in data-base on
+# its first run and puts it back on every start, before it sets the timer. This
+# check fails on main dd8eb38.
+note_keep <- regexpr("if (!note.dataset.base) note.dataset.base = note.textContent;", load_start, fixed = TRUE)
+note_back <- regexpr("note.textContent = note.dataset.base;", load_start, fixed = TRUE)
+check(grepl('var note = document.querySelector(".load-note");', load_start, fixed = TRUE) &&
+        note_keep > 0 && note_back > note_keep && set_at > note_back,
+      "www/app.js: smtLoadStart() puts the overlay's first note back before it sets the safety timer")
 
 # 6. Focus after a load (2026-12-06). Mosquito's hero-band focus with Water
 #    Chemistry's guard. ingest() marks the load that opened a site with loadDone
