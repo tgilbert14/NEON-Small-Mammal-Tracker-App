@@ -1964,3 +1964,61 @@ Driver implication, and next action.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
 - **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
   progress.
+
+### 2026-12-06 - the overlay's note is reset at each start; the Species dialog's insight line / [Claude]
+
+- **Starting state:** branch `fix/overlay-timer` cut from `origin/main` `dd8eb38` (PR #116 merged) in
+  its own worktree, a bounded worker for the lead. The two open items from the setter-priority entry
+  above: the overlay's note was not reset at a new start, and the Species dialog's insight line read
+  captures as abundance.
+- **Changed files and classification:** runtime behaviour, one dialog sentence, checks; no bundle,
+  index, feed or number changed.
+  - `www/app.js`: `smtLoadStart()` keeps the overlay note's own text (from `ui.R`, "Building the
+    leaderboard, maps, and charts.") in `data-base` on its first run and puts it back at every start,
+    before it sets the safety timer, as Plant Phenology's `smtLoadStart()` does (`75086d6`). The 90 s
+    step writes to that same element. Before, after one 90 s note every later load in the session
+    opened with "Still working..." from its first second.
+  - `R/helpers.R`: `stat_breakdown(..., "species")` insight. Was "The *X* dominates; the bottom of the
+    list is where the rare finds hide."; now "*X* has the most captures: N, recaptures included." When
+    more than one species shares the top count (a short date window can tie), it names each one and
+    says "have the most captures: N each". Over the full record no committed site ties at the top
+    (46 of 46 bundles, R 4.5.2 on this Mac), so every site's line names one species there.
+  - `scripts/test_ready_signal.R`: one new check (17, was 16), "smtLoadStart() puts the overlay's first
+    note back before it sets the safety timer". It fails on `dd8eb38` (the new script run in a
+    `git archive` of `dd8eb38`).
+  - `scripts/test_helpers.R`: one new check (82, was 81) on the fixture already there (5 captures of
+    one Neotoma albigula, 3 of three Dipodomys merriami) and a tie made from it (3 and 3). It fails on
+    `dd8eb38`.
+  - `scripts/check_tab_after_load.mjs`: the safety net runs at 1440 and 390 px and reads the note at
+    every start: the 90 s note 92 s into a first start, then the page's own note at a start right after
+    a loadDone and 10 s later, and the same for a second start with no loadDone between (new case).
+    8 checks per width, 16 in all (was 4).
+  - `manifest.json`: checksums for `R/helpers.R` and `www/app.js` (`node ci/manifest.mjs fix`).
+- **Measured** (`git archive` of `dd8eb38` and the branch, each run with `SMT_LIVE=0`, no NEON token,
+  every request to neonscience.org refused):
+
+  | | `dd8eb38` | branch |
+  | --- | --- | --- |
+  | `check_tab_after_load.mjs`, loads that keep the chosen tab | 7 of 7 | 7 of 7 |
+  | safety net, checks passed (1440 and 390 px) | 8 of 16 | 16 of 16 |
+  | a second start 92 s into a first, with or without a loadDone between | up, note "Still working. A large site or a slow NEON Portal..." | up, note "Building the leaderboard, maps, and charts." |
+  | the same start 10 s later | up, the 90 s note | up, the page's note |
+  | Species dialog insight at SRER, 1440 and 390 px | "The Dipodomys merriami dominates; the bottom of the list is where the rare finds hide." | "Dipodomys merriami has the most captures: 3,148, recaptures included." |
+  | console errors (both pages, both widths) | 0 | 0 |
+
+  The overlay stayed up 10 s after a second start on both trees: the 5 s lift has been stored in
+  `smtSafetyTimer` since PR #115. The dialog's first row is the same on both (Dipodomys merriami, 3,148
+  captures, 1,062 ear-tagged individuals, 59 untagged captures); the insight wraps to two lines at
+  390 px with no overflow.
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib 0.12.0), Node 24.20.0,
+  Playwright 1.62.1 (Chromium 151). `BOOT_PORT=7703 bash ci/local.sh` PASS (ready signal 17, setter
+  priority 3, helpers 82, server 72, climate 86 passed and 5 skipped, `verify_bundle.R` 62 passed and
+  0 failed, boot ok, manifest 125 files match).
+- **Not verified:** WebKit and Firefox (Chromium only), a real phone, the deployed app, and a real slow
+  load (the check calls `smtLoadStart()` with no load behind it on Playwright's clock).
+- **Open items for the lead:** the 90 s note says "You can close this and try again.", but this
+  overlay has no close control (`ui.R` `loadOverlay`: title, site, bar and note only); Plant Phenology's
+  overlay has one (`load-close`). Either add a close button or drop that sentence.
+- **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
+- **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
+  progress.
