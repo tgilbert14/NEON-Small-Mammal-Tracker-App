@@ -2328,10 +2328,20 @@ stat_breakdown <- function(d, lb, which) {
                           paste0(" · ", fmt_int(s$untagged_captures), " untagged captures"), "")))
     # species_summary() orders by captures (every handling, recaptures too), so
     # the header says captures: the Overview's species bar is the one ranked by
-    # distinct ear-tagged individuals.
+    # distinct ear-tagged individuals. The insight names the species with the
+    # most captures (every one that shares the top count, as a short date window
+    # can tie) and says the count includes recaptures, so the top of the list is
+    # not read as the most abundant species.
+    top <- if (nrow(s)) s$scientificName[s$captures == s$captures[1]] else character(0)
+    top_names <- sprintf("<b><i>%s</i></b>", esc(top))
+    top_names <- if (length(top_names) <= 2L) paste(top_names, collapse = " and ") else
+      paste(paste(utils::head(top_names, -1L), collapse = ", "), "and", utils::tail(top_names, 1L))
+    insight <- if (!length(top)) "" else
+      sprintf("%s %s the most captures: %s%s, recaptures included.", top_names,
+              if (length(top) == 1L) "has" else "have", fmt_int(s$captures[1]),
+              if (length(top) == 1L) "" else " each")
     return(pack("Species, ranked by captures", "Every species caught here, most captures first",
-      if (nrow(s)) sprintf("The <b><i>%s</i></b> dominates; the bottom of the list is where the rare finds hide.", esc(s$scientificName[1])) else "",
-      rows, "\U0001F9EC"))
+      insight, rows, "\U0001F9EC"))
   }
   if (which == "individuals") {
     v <- utils::head(lb, 25)
