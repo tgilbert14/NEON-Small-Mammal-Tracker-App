@@ -256,6 +256,26 @@ server <- function(input, output, session) {
   }
 
   # ---- core reactive state ------------------------------------------------
+
+  # A chart's own width, steadied. A chart that reads its width straight from
+  # session$clientData is redrawn on every pixel of change, and each redraw
+  # swaps the chart for the loading mouse. On Windows a scrollbar that comes and
+  # goes with the chart moves the width by about 17 px, the redraw hides the
+  # chart, the scrollbar goes, the width moves back, and the chart flashes
+  # several times a second. So a width is taken once, and replaced only when it
+  # moves by 24 px or more; a hidden chart (width 0) keeps its last width.
+  chart_widths <- reactiveValues()
+  for (id in c("envDriverRank", "speciesBar", "plotTrend", "mnkaPlot", "detectPlot")) local({
+    key <- id; input_name <- paste0("output_", id, "_width")
+    observe({
+      x <- session$clientData[[input_name]]
+      if (is.null(x) || !is.finite(x) || x <= 0) return()
+      cur <- isolate(chart_widths[[key]])
+      if (is.null(cur) || abs(x - cur) >= 24) chart_widths[[key]] <- x
+    }, priority = 100)
+  })
+  chart_width <- function(id) chart_widths[[id]]
+
   rv <- reactiveValues(
     data = NULL,       # cleaned mam table
     lb = NULL,         # leaderboard tibble
@@ -589,7 +609,7 @@ server <- function(input, output, session) {
     # phone width: the long x title and the two-line note ran off both edges and
     # the bar labels clipped, so a narrow card gets short labels and the same
     # caveats stacked on short lines (the speciesBar pattern)
-    narrow <- isTRUE(session$clientData$output_envDriverRank_width < 500)
+    narrow <- isTRUE(chart_width("envDriverRank") < 500)
     p_note <- if (!is.null(pv) && is.finite(pv$p)) {
       if (narrow) sprintf("<br>top bar p = %.2f%s", pv$p,
                           if (pv$p >= ENV_P_GATE) ", apparent: does not beat chance" else "")
@@ -3143,7 +3163,7 @@ server <- function(input, output, session) {
       dplyr::slice_head(n = 14) %>% dplyr::arrange(.data$individuals)
     if (nrow(s) == 0) return(note_plot("No identified captures", "\U0001F9EC"))
     # phone widths: "D. merriami", no emoji, no " indiv" suffix, no x title
-    narrow <- isTRUE(session$clientData$output_speciesBar_width < 500)
+    narrow <- isTRUE(chart_width("speciesBar") < 500)
     s$label <- make.unique(if (narrow) short_binomial(s$scientificName) else paste0(s$emoji, " ", s$scientificName), sep = " ")
     # captures per ear-tagged animal (trap-happiness); NA for a species seen only untagged
     s$recaps_per <- ifelse(s$individuals > 0,
@@ -3339,10 +3359,10 @@ server <- function(input, output, session) {
     # wholesale), NOT add_annotations()/ctx_anno() (which APPEND and so stack a
     # fresh copy on every filter re-render of this same plotly div: the
     # documented accumulation trap).
-    narrow <- isTRUE(session$clientData$output_plotTrend_width < 500)
+    narrow <- isTRUE(chart_width("plotTrend") < 500)
     # on a phone the species legend leaves the plot too short for a band label
     mk <- marks_layout(site_marks(ds$date), range(ds$date), narrow,
-                       session$clientData$output_plotTrend_width, band_labels = !narrow)
+                       chart_width("plotTrend"), band_labels = !narrow)
     cap_col <- if (is_dark()) "#9fb0c4" else "#6b7a89"
     anns <- list(list(text = scope_lbl, x = 0, y = 1.03, xref = "paper", yref = "paper",
       xanchor = "left", yanchor = "bottom", showarrow = FALSE,
@@ -3645,9 +3665,9 @@ server <- function(input, output, session) {
     # (SRER 2021 and 2024 on desktop, every gap on a phone). dcol() keeps the
     # dark-mode grey but swaps to a ~4.9:1 slate on the light panel (WCAG 1.4.3).
     # phone width: the one-line note ran past the right axis, so it wraps short
-    narrow <- isTRUE(session$clientData$output_mnkaPlot_width < 500)
+    narrow <- isTRUE(chart_width("mnkaPlot") < 500)
     mk <- marks_layout(site_marks(mn$date), range(mn$date, na.rm = TRUE), narrow,
-                       session$clientData$output_mnkaPlot_width)
+                       chart_width("mnkaPlot"))
     bands <- mk$shapes; band_lbls <- mk$annotations
     ya1 <- list(title = "MNKA (individuals known alive)", color = acc(), rangemode = "tozero")
     ya1$range <- marks_range(mn$mnka, mk$headroom)
@@ -3917,8 +3937,8 @@ server <- function(input, output, session) {
     # the MNKA chart, where every trapped month is drawn
     sm <- site_marks(cc$series$date)
     if (!is.null(sm)) sm <- sm[sm$type == "line", , drop = FALSE]
-    mk <- marks_layout(sm, range(cc$series$date), isTRUE(session$clientData$output_detectPlot_width < 500),
-                       session$clientData$output_detectPlot_width)
+    mk <- marks_layout(sm, range(cc$series$date), isTRUE(chart_width("detectPlot") < 500),
+                       chart_width("detectPlot"))
     ya <- list(title = "animals per sampled grid", rangemode = "tozero")
     ya$range <- marks_range(c(s$hi, s$N, s$mnka), mk$headroom)
     p <- plotly_theme(p) %>% plotly::layout(
