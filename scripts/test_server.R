@@ -186,7 +186,7 @@ shiny::testServer(server, {
   check(identical(harv$tier, "none") && grepl("No weather driver is stated", harv$driver, fixed = TRUE),
         "Harvard Forest's card states no weather driver")
   check(identical(soap$tier, "too_few") && !grepl("r = ", paste(soap$driver, soap$caveat), fixed = TRUE) &&
-          grepl("Six are needed", soap$caveat, fixed = TRUE),
+          grepl("^[0-9] of 6 year-pairs so far\\.$", soap$caveat),
         "a site with under 6 year-pairs shows no correlation")
 
   # item B2: the driver gate is p < 0.02, and the detection auto-overlay obeys it
