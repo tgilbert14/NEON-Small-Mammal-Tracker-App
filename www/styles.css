@@ -995,6 +995,11 @@ a.recent-chip:hover, a.recent-chip:focus-visible {
 .modal-header { background: var(--pine); color: #fff; border-radius: 14px 14px 0 0; border-bottom: none; }
 .modal-title { font-weight: 800; }
 .modal-header .btn-close { filter: invert(1) grayscale(1) brightness(2); }
+/* Dark mode brightens the bar to #38a8e8, where white text measured 2.65:1, so
+   the title and site code take the dark-mode page colour there (as Vegetation
+   does on its green bar) and a header close button stays dark. */
+[data-bs-theme="dark"] .modal-header { color: #070d1f; }
+[data-bs-theme="dark"] .modal-header .btn-close { filter: none; opacity: .75; }
 .rank-modal-sub { color: var(--muted); font-size: 13px; margin: -6px 0 10px; }
 .rank-modal-insight { background: #fffdf6; border: 1px solid var(--gold); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; color: #6b5d33; margin-bottom: 12px; }
 .rank-list { list-style: none; padding: 0; margin: 0; max-height: 52vh; overflow-y: auto; }
@@ -1670,6 +1675,7 @@ html:not([data-bs-theme="dark"]) .picker-tour a { color: var(--pine2); }
   .atlas-name-long { display: none; }
 }
 
-/* A site code in a dialog title takes the title's own colour: the muted grey
-   it carries in body text disappears on the coloured header. */
-.modal-header .si-code { color: inherit; opacity: .8; }
+/* A site code in a dialog title takes the title's own colour at full strength:
+   the muted grey it carries in body text disappears on the coloured header, and
+   at 80% opacity it measured 3.55:1 on the light-mode bar. */
+.modal-header .si-code { color: inherit; }
