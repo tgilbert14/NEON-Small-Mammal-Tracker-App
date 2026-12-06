@@ -207,7 +207,8 @@ The Population tab opens with one card of three lines: the site's climate settin
 fact, the driver stated for that setting before any test, and how far this site's record goes toward
 it. At Santa Rita: "Monsoon desert: 52% of the year's rain falls in July to September. Expected main
 driver: July to September rain, the year before. Catch rate was higher the year after a wetter July
-to September, r = +0.73 over 8 year-pairs, 2016 to 2024. Suggestive, not settled."
+to September, r = +0.73 over 8 year-pairs, 2016 to 2024. Suggestive, not settled: p = 0.046 for this
+one stated test and 0.11 when all 3 seasonal drivers on this card are counted."
 
 ![The climate driver card at SRER: the monsoon-desert setting, July to September rain the year before as the expected main driver, and the result marked suggestive](assets/highlight-climate-driver.png)
 
