@@ -2082,10 +2082,16 @@ server <- function(input, output, session) {
   })
 
   # ---- leaderboard --------------------------------------------------------
+  # Runs before the outputs (priority above 0). The leaderboard, its banner and
+  # the podium read rv$lb_view and input$leaderCat; at priority 0 a category
+  # change could run them first, then set rv$lb_view and invalidate them again
+  # in the same flush. Shiny 1.14's browser refuses a whole flush that sends a
+  # value for an output in that state when the output was reported hidden in
+  # the same message (Water Chemistry on a phone, 2026-12-06).
   observe({
     lb <- rv$lb; if (is.null(lb)) return()
     rv$lb_view <- leaderboard_by(lb, input$leaderCat %||% "captures")
-  })
+  }, priority = 100)
 
   output$leaderboard <- DT::renderDT({
     v <- rv$lb_view; req(v)

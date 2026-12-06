@@ -14,6 +14,9 @@ node scripts/check_dialog_header.mjs
 # out after the flush that switches tabs. The browser version of this check is
 # scripts/check_tab_after_load.mjs, run against a started app.
 Rscript --vanilla scripts/test_ready_signal.R
+# An observer that sets a value the outputs read runs before those outputs, so
+# Shiny's browser never gets a flush it refuses.
+Rscript --vanilla scripts/test_setter_priority.R
 
 # The numbers: helper maths, provenance rules, and the server's outputs.
 Rscript --vanilla scripts/test_helpers.R
