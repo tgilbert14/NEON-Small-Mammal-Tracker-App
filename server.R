@@ -1924,7 +1924,7 @@ server <- function(input, output, session) {
            tip = sprintf("Distinct ear-tagged animals. NEON logged %s further captures without a lasting tag ID (mostly shrews at eastern sites); those are counted as captures, not individuals. Click for the most-caught individuals.",
                          format(cs$untagged_captures %||% 0L, big.mark = ","))),
         vb(cs$species,        "Species",       "diagram-3-fill",  "#5fb56a", "species",
-           tip = sprintf("Distinct species identified, %s with a confirmed species-level identification (not cf. or aff.). Click for species ranked by abundance.", fmt_int(cs$species_confirmed %||% cs$species))),
+           tip = sprintf("Distinct species identified, %s with a confirmed species-level identification (not cf. or aff.). Click for species ranked by captures.", fmt_int(cs$species_confirmed %||% cs$species))),
         vb(cs$recap_rate,     "Recapture rate","arrow-repeat",    "#138086", "recapture", pct = TRUE,
            tip = "Share of captures that were re-encounters. Click for recapture rate by species."),
         vb(cs$trap_nights,    "Trap-nights",   "moon-stars-fill", "#5b3a8a", "trapnights",
@@ -2082,10 +2082,16 @@ server <- function(input, output, session) {
   })
 
   # ---- leaderboard --------------------------------------------------------
+  # Runs before the outputs (priority above 0). The leaderboard, its banner and
+  # the podium read rv$lb_view and input$leaderCat; at priority 0 a category
+  # change could run them first, then set rv$lb_view and invalidate them again
+  # in the same flush. Shiny 1.14's browser refuses a whole flush that sends a
+  # value for an output in that state when the output was reported hidden in
+  # the same message (Water Chemistry on a phone, 2026-12-06).
   observe({
     lb <- rv$lb; if (is.null(lb)) return()
     rv$lb_view <- leaderboard_by(lb, input$leaderCat %||% "captures")
-  })
+  }, priority = 100)
 
   output$leaderboard <- DT::renderDT({
     v <- rv$lb_view; req(v)

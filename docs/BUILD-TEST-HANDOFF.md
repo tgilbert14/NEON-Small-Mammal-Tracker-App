@@ -1842,3 +1842,55 @@ Driver implication, and next action.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
 - **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
   progress.
+
+### 2026-12-06 - leaderboard setter priority, the overlay's 5 s lift, the Species dialog title / [Claude]
+
+- **Starting state:** branch `fix/setter-priority` cut from `origin/main` `2f0087c` (PR #114 merged) in
+  its own worktree, a bounded worker for the lead after the 2026-12-06 phone-flush review (Water
+  Chemistry PR #40). No refresh run in progress when pushed.
+- **Changed files and classification:** runtime behaviour and copy, plus checks; no bundle, index, feed
+  or number changed.
+  - `server.R`: the `observe()` that sets `rv$lb_view` runs at `priority = 100`. The leaderboard, its
+    banner and the podium read `rv$lb_view` beside `input$leaderCat`; at priority 0 a category change
+    could run them first and invalidate them again in the same flush, which Shiny 1.14's browser refuses
+    when the output was reported hidden in that message. Latent: no session fails on `main`.
+  - `www/app.js`: the 5 s lift inside the 90 s safety net is stored in `smtSafetyTimer`
+    (`smtSafetyTimer = setTimeout(smtLoadDone, 5000)`), as in Vegetation, so `smtLoadDone()` and the next
+    `smtLoadStart()` clear it.
+  - `R/helpers.R` and `server.R`: the Species stat dialog reads "Species, ranked by captures" / "Every
+    species caught here, most captures first" (it lists `species_summary()` order, which is by captures),
+    and the Species card's tooltip says "Click for species ranked by captures."
+  - New `scripts/test_setter_priority.R` (run by `ci/test.sh`); new checks in
+    `scripts/test_ready_signal.R` and `scripts/test_helpers.R`; a clock check in
+    `scripts/check_tab_after_load.mjs`. Every new check fails on `2f0087c`: "the rv$lb_view observer
+    runs before the outputs (priority 0 by default, needs above 0)"; "every timer smtLoadStart() sets is
+    stored in smtSafetyTimer (1 of 2)"; "the Species stat dialog says it ranks by captures"; and the
+    browser check's fourth safety-net case (below).
+  - `manifest.json`: checksums for `server.R`, `R/helpers.R`, `www/app.js` (`node ci/manifest.mjs fix`).
+- **Measured (the app run with `SMT_LIVE=0`, no NEON token, every non-local request refused):**
+  - Phone probe, six sessions (four at 390 px, two at 1440 px; a picker load or a cold `?site=SRER`,
+    then a switch to HARV), on `2f0087c` and on the branch: 6 of 6 sessions pass both times, 12 of 12
+    loads name the site, 0 console errors at 390 and 1440 px, 0 refused flushes, 0 flushes with an
+    output run twice.
+  - Hall of Fame, Heaviest then Most caught, at 1440 and 390 px: the leaderboard, its banner and the
+    podium run once each, in one flush, on `2f0087c` and on the branch. The priority removes the order
+    dependence; no double run was seen before it.
+  - The Species dialog at SRER reads "Species, ranked by abundance" / "Every species caught here, most
+    common first" on `2f0087c` and "Species, ranked by captures" / "Every species caught here, most
+    captures first" on the branch, at 1440 and 390 px; the first row is Dipodomys merriami, 3,148
+    captures, both times.
+  - `scripts/check_tab_after_load.mjs`: 7 of 7 loads keep the chosen tab on both. The safety net passes
+    4 of 4 on the branch and fails 1 of 4 on `2f0087c`: after a start right after a loadDone at 92 s,
+    the earlier load's 5 s lift closes the new overlay ("the overlay is down (expected up)").
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib 0.12.0), Node
+  24.20.0, Playwright 1.62.1 (Chromium 151). `BOOT_PORT=7490 bash ci/local.sh` PASS (ready signal 11,
+  setter priority 3, helpers 81, server 72, climate 86 passed and 5 skipped, `verify_bundle.R` 62
+  passed and 0 failed, boot ok, manifest 125 files match).
+- **Open items for the lead:** the Species dialog's insight line still says the top species "dominates"
+  and that "the bottom of the list is where the rare finds hide"; both read captures as abundance. The
+  overlay's note is not reset at a new start, so after one 90 s note every later load in that session
+  shows "Still working..." from its first second (the fourth safety-net case shows it). This app moves
+  no focus after a load (12 of 12 loads in the lead's probe end on `<body>`).
+- **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
+- **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
+  progress.

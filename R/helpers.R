@@ -2326,7 +2326,10 @@ stat_breakdown <- function(d, lb, which) {
       sub = paste0(fmt_int(s$individuals), " ear-tagged individuals",
                    ifelse(s$untagged_captures > 0,
                           paste0(" · ", fmt_int(s$untagged_captures), " untagged captures"), "")))
-    return(pack("Species, ranked by abundance", "Every species caught here, most common first",
+    # species_summary() orders by captures (every handling, recaptures too), so
+    # the header says captures: the Overview's species bar is the one ranked by
+    # distinct ear-tagged individuals.
+    return(pack("Species, ranked by captures", "Every species caught here, most captures first",
       if (nrow(s)) sprintf("The <b><i>%s</i></b> dominates; the bottom of the list is where the rare finds hide.", esc(s$scientificName[1])) else "",
       rows, "\U0001F9EC"))
   }

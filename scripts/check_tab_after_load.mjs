@@ -18,13 +18,18 @@
 //           site" for another site (lands on Overview), then again for the site
 //           now open (nothing loads; the switch to Overview still goes out).
 //
+// Then the overlay's safety net, on Playwright's clock: smtLoadStart() with no
+// load behind it keeps the overlay up at 89 s and 91 s (with the 90 s note) and
+// lifts it by 96 s; a start right after a loadDone at 92 s is still up 10 s
+// later, so an earlier load's 5 s lift cannot close a later load's overlay.
+//
 // Needs Playwright with Chromium (npm install -g playwright; npx playwright install chromium).
 // Usage, against a running app (ci/boot.sh stops the app it starts, so start one
 // yourself, for example on port 7461):
 //   NODE_PATH="$(npm root -g)" node scripts/check_tab_after_load.mjs [base-url] [SITE,SITE,...]
 // Defaults: http://127.0.0.1:7461 and SRER,JORN,HARV,KONZ (the first two are also
-// the change and search sites). Exit 0 when every load keeps the tab, 1 when any
-// does not, 2 when the check could not run.
+// the change and search sites). Exit 0 when every load keeps the tab and the
+// safety net holds, 1 when any does not, 2 when the check could not run.
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -205,6 +210,48 @@ if (sites.length >= 2) {
   noteErrors("in the change and search page", errors);
   await ctx.close();
 }
+
+// safety net: a start with no load behind it, on the page's own clock. With no
+// loadDone the overlay shows a note at 90 s and lifts 5 s later; a loadDone and
+// a new start inside those 5 s must keep the new load's overlay up.
+let netChecks = 0;
+let netFailed = 0;
+{
+  const { ctx, page, errors } = await newPage(browser);
+  const overlay = () => page.evaluate(() => {
+    const ov = document.getElementById("loadOverlay");
+    const note = document.querySelector(".load-note");
+    return { up: !!ov && getComputedStyle(ov).display !== "none", note: note ? note.textContent.trim() : "" };
+  });
+  const expect = (label, s, up, noteStart) => {
+    const ok = s.up === up && (!up || !noteStart || s.note.startsWith(noteStart));
+    netChecks++;
+    if (!ok) netFailed++;
+    console.log(`${ok ? "ok  " : "FAIL"} safety net, ${label}: the overlay is ${s.up ? `up, note "${s.note.slice(0, 48)}"` : "down"}` +
+      `${ok ? "" : ` (expected ${up ? `up${noteStart ? ` with "${noteStart}..."` : ""}` : "down"})`}`);
+  };
+  await step("safety net", async () => {
+    await page.clock.install();
+    await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForFunction(() => window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected(), null, { timeout: 120000 });
+    await settle(page);
+    await page.evaluate(() => smtLoadStart("safety net check"));
+    await page.clock.runFor(89000);
+    expect("89 s after a start that never hears loadDone", await overlay(), true, "Building the leaderboard");
+    await page.clock.runFor(2000);
+    expect("91 s", await overlay(), true, "Still working.");
+    await page.clock.runFor(5000);
+    expect("96 s", await overlay(), false, "");
+    await page.evaluate(() => smtLoadStart("first"));
+    await page.clock.runFor(92000);
+    await page.evaluate(() => { smtLoadDone(); smtLoadStart("second"); });
+    await page.clock.runFor(10000);
+    expect("a start right after a loadDone at 92 s, 10 s later", await overlay(), true, "");
+    await page.evaluate(() => smtLoadDone());
+  });
+  noteErrors("in the safety-net page", errors);
+  await ctx.close();
+}
 await browser.close();
 
 if (broken) {
@@ -212,4 +259,5 @@ if (broken) {
   process.exit(2);
 }
 console.log(failed ? `${failed} of ${results.length} loads switched the chosen tab back.` : `All ${results.length} loads kept the chosen tab.`);
-process.exit(failed ? 1 : 0);
+console.log(netFailed ? `${netFailed} of ${netChecks} safety-net checks failed.` : `All ${netChecks} safety-net checks passed.`);
+process.exit(failed || netFailed ? 1 : 0);
