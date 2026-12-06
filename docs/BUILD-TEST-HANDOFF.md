@@ -1734,3 +1734,62 @@ Driver implication, and next action.
   Atlas takes the same layer in its own sync.
 - **Next action:** green CI on the pull request head, a person merges, then confirm the live
   `ddl-build` moves to this branch's manifest digest and the STER card reads suggestive.
+
+### 2026-12-05 - ready after the flush; README driver shots retaken / [Claude]
+
+- **Starting state:** branch `fix/ready-after-flush` cut from `origin/main` `8ae6355` (PR #112
+  merged) in its own worktree, per the polish workspace's `TAB-READY-FIX-BRIEF.md`.
+- **Defect (measured on `8ae6355`):** `ingest()` queued `nav_select("tabs", land)` for the end of
+  its flush but sent `countUp` and `loadDone` at once, so the overlay lifted before the tab switch
+  arrived and a tab chosen in that moment was switched back 385 to 795 ms later (cold) or 407 to
+  455 ms later (change site). The search tab's "Go to this site" queues
+  `nav_select("tabs", "overview")` before `load_site_full()`; for a site already open,
+  `load_site()` sent `loadDone` at once with that switch still queued.
+- **Changed files and classification:** runtime behavior and tests; no bundle, index, feed or
+  number changed.
+  - `server.R`: `ingest()` sends `countUp` and `loadDone` from `session$onFlushed(..., once =
+    TRUE)`; `load_site()`'s already-open branch sends `loadDone` the same way. The early
+    `loadDone` on refused, empty and failed loads is unchanged (no tab switch is queued there).
+  - `www/app.js`: `animateCount()` no longer calls `smtLoadDone()`; it renders partway through the
+    same flush (values are applied before input updates).
+  - New `scripts/test_ready_signal.R` (8 static checks over `server.R` and `www/app.js`, run by
+    `ci/test.sh`; the 7 after the first fail on `8ae6355`, and each of three mutations fails its own
+    check) and `scripts/check_tab_after_load.mjs` (browser check against a started app: 4 cold
+    loads, a change of site that carries Community, "Go to this site" for another site and for
+    the open one; exit 0 kept, 1 switched back, 2 could not run).
+  - `manifest.json`: checksums for `server.R` and `www/app.js` (`node ci/manifest.mjs fix`).
+  - `assets/highlight-climate-driver.png` and `-detail.png` retaken from the running branch with
+    the original framing (1280 x 1500 at 2x, `?site=SRER`, Population, the card, then its detail
+    dialog; 2396 x 300 and 1600 x 2078 as before). They now show "Suggestive, not settled: p =
+    0.046 ..." and the detail's two sources; the README quote of the card ends with that line.
+- **Measured (headless Chromium 151, no NEON requests, port 7431; the lead's tab probe and the
+  new browser check; "before" is a `git archive` of `8ae6355`, "after" of `ffff907`):**
+
+  | | `8ae6355` | branch |
+  |---|---|---|
+  | cold `?site=` SRER, HARV, KONZ, 3 runs each: tab kept at ready | 0 of 9 | 9 of 9 |
+  | change site in one session, 3 times (the carried tab included): kept | 0 of 3 | 3 of 3 |
+  | ready before the hero names the site | 9 of 9, 3 of 3 | 0 of 9, 0 of 3 |
+  | hero count-ups at their targets | 12 of 12 | 12 of 12 |
+  | `?site=` kept in the address | 12 of 12 | 12 of 12 |
+  | console errors at 1440 px, 390 px | 0, not run | 0, 0 (9 of 9 and 3 of 3 kept at 390) |
+  | `check_tab_after_load.mjs` | 7 of 7 switched back, exit 1 | 7 of 7 kept, exit 0 |
+
+  Focus: this app moves no focus after a load (the active element is `body` at ready on
+  `8ae6355` and on the branch), so there was nothing to keep. The post-deploy smoke reads the
+  static `ddl-app-ready` meta, title and `lang` in the first page, which the change does not touch.
+- **Learned:** Shiny's `flushOutput()` runs `onFlushed` callbacks in `on.exit`, after the values and
+  input messages are sent and even when nothing was pending, and every incoming client message
+  calls `requestFlush()`, so a callback registered in an observer fires at the end of that cycle.
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib 0.12.0, leaflet
+  2.2.3, htmlwidgets 1.6.4), Node 24.20.0, Playwright 1.62.1. `BOOT_PORT=7431 bash ci/local.sh`
+  PASS (ready signal 8, helpers 80, server 72, climate 86 passed and 5 skipped, `verify_bundle.R`
+  62 passed and 0 failed, boot ok, manifest 125 files match).
+- **Residual risks:** the static check finds `load_site()`'s already-open branch by its
+  `rv$loaded_key` condition, so a rename fails the check rather than passing it. "Go to this site"
+  for a refused or failed site would still switch to Overview after the refusal's immediate
+  `loadDone`; the search index and the site index come from the same bundles, so it is not
+  reachable in this build, and it is unchanged.
+- **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
+- **Next action:** green CI on the draft pull request, then a person merges when no refresh run is
+  in progress, and the live `ddl-build` moves to this branch's manifest digest.
