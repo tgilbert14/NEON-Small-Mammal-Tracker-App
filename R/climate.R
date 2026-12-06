@@ -1,16 +1,16 @@
 # climate.R: the suite's complete climate record, each site's climate setting, the driver stated
-# for it before any test, and the one test that driver gets. Version 2026-12-3.
+# for it before any test, and the one test that driver gets. Version 2026-12-4.
 #
 #   data/climate.rds          the 47 terrestrial sites
 #   data/climate_aquatic.rds  the 34 aquatic sites (lakes, large rivers, wadeable streams), each at
 #                             its own pixel, never a neighbouring terrestrial site's
-#   data/driver_priors.csv    the stated drivers for both (version 2026-12-3)
+#   data/driver_priors.csv    the stated drivers for both (version 2026-12-4)
 #
 # Sourced by scripts/refresh_climate.R (the producer) and by the app. One file, the same in every
 # app that reads it. The producer lives in the Small Mammal repo. Base R only.
 
 CLIMATE_SCHEMA <- "neon-suite-climate-v1"
-CLIMATE_PRIORS_VERSION <- "2026-12-3"
+CLIMATE_PRIORS_VERSION <- "2026-12-4"
 CLIMATE_NORMAL_YEARS <- c(1991L, 2020L)
 
 # ---- seasonal windows ---------------------------------------------------------------------
@@ -54,8 +54,9 @@ CLIMATE_SETTING_LABELS <- c(
 # own pixel. The merged rule set of the two aquatic design notes, accepted by the lead on
 # 2026-12-05 (climate-v2/NOTES.md lists the sites where the notes disagreed). 2026-12-3 adds a
 # cold guard to the prairie pothole lake and names the arctic streams "Arctic and subarctic"; no
-# site changes setting.
-CLIMATE_AQUATIC_RULES_VERSION <- "2026-12-3"
+# site changes setting. 2026-12-4 changes no rule: the version moves with the table, so an aquatic
+# file built for an earlier release is named in CI and copied again.
+CLIMATE_AQUATIC_RULES_VERSION <- "2026-12-4"
 CLIMATE_AQUATIC_SETTING_LABELS <- c(
   aq_large_river = "Large river", aq_arctic_lake = "Arctic lake",
   aq_prairie_lake = "Prairie pothole lake", aq_icecovered_lake = "Ice-covered lake",
@@ -1099,6 +1100,27 @@ climate_card_lines <- function(test, noun, plural = tolower(noun), up = "was hig
   out
 }
 
+# ---- card text on a page ----------------------------------------------------------------------
+# The card's sentences stay plain text: every export, PDF, copy and test reads them with plain
+# spaces. Where an app turns a line into HTML, climate_nbsp(line) keeps a statistic on one line of
+# a narrow screen: a no-break space (U+00A0) on each side of the "=" in "r = +0.65" and
+# "p = 0.12", and between a number and "°C" ("16 °C"). Nothing else changes, a second call
+# changes nothing more, and anything but a character vector comes back as it was. Call it on the
+# text a page shows, never on text that is copied, written to a CSV or set in a PDF.
+.CLIM_NBSP <- intToUtf8(160L)
+.CLIM_DEG_C <- paste0(intToUtf8(176L), "C")
+climate_nbsp <- function(x) {
+  if (!is.character(x) || !length(x)) return(x)
+  ok <- !is.na(x) & validUTF8(x)
+  if (!any(ok)) return(x)
+  y <- x[ok]
+  Encoding(y)[Encoding(y) == "unknown"] <- "UTF-8"     # source() under LANG=C leaves UTF-8 unmarked
+  sp <- paste0("[ ", .CLIM_NBSP, "]")
+  y <- gsub(paste0("(?<![[:alnum:]_.])([rp])", sp, "=", sp), paste0("\\1", .CLIM_NBSP, "=", .CLIM_NBSP), y, perl = TRUE)
+  x[ok] <- gsub(paste0("([0-9])", sp, .CLIM_DEG_C), paste0("\\1", .CLIM_NBSP, .CLIM_DEG_C), y, perl = TRUE)
+  x
+}
+
 # ---- checks -------------------------------------------------------------------------------
 climate_validate <- function(b, n_sites) {
   stopifnot(identical(b$meta$schema, CLIMATE_SCHEMA),
@@ -1139,7 +1161,7 @@ climate_validate_aquatic <- function(b, n_sites) {
 # The table this layer was released with: the md5 of data/driver_priors.csv, read with "\n"
 # line endings. R/climate.R and data/driver_priors.csv travel together, byte-identical in every
 # app; a new table changes both files.
-CLIMATE_PRIORS_MD5 <- "1d82047d27a7f57f1f1b57ea79518138"
+CLIMATE_PRIORS_MD5 <- "97cccfda3e046e6c99cd35c8a3fa8a16"
 
 .clim_text_md5 <- function(path) {
   tf <- tempfile(); on.exit(unlink(tf), add = TRUE)
@@ -1185,8 +1207,9 @@ climate_ci_check <- function(data_dir = "data", kinds = "terrestrial", responses
     # A weather file built under other setting rules would test other drivers at some sites.
     built <- if (is.null(b$meta$settings_rules)) "no stated version" else b$meta$settings_rules
     if (aq && !identical(built, CLIMATE_AQUATIC_RULES_VERSION))
-      fail("%s was built with the aquatic setting rules %s, not %s. Rebuild it with scripts/refresh_climate.R --aquatic.",
-           f, built, CLIMATE_AQUATIC_RULES_VERSION)
+      fail(paste("%s was built with the aquatic setting rules %s, not %s. Copy it and %s from the same release as R/climate.R",
+                 "(where the producer lives: Rscript --vanilla scripts/refresh_climate.R --aquatic --settings-only)."),
+           f, built, CLIMATE_AQUATIC_RULES_VERSION, file.path(dirname(f), "aquatic_settings.csv"))
     again <- if (aq) climate_settings_aquatic(b$normals, b$climatology, b$settings[c("site", "waterbody")]) else
       climate_settings(b$normals, b$climatology)
     m <- match(b$settings$site, again$site)

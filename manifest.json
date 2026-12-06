@@ -3113,7 +3113,7 @@
       "checksum": "7996ccc3a5c60d351502d88b960cac1c"
     },
     "data/driver_priors.csv": {
-      "checksum": "1d82047d27a7f57f1f1b57ea79518138"
+      "checksum": "97cccfda3e046e6c99cd35c8a3fa8a16"
     },
     "data/env/ABBY.rds": {
       "checksum": "7ab41721cc285cd950c65775f7c43658"
@@ -3407,7 +3407,7 @@
       "checksum": "dbf18f5b90a3352d05840dce91119a23"
     },
     "R/climate.R": {
-      "checksum": "bb8fc3a7c76767fb7a75c3b961291e2b"
+      "checksum": "e30e92d58be7e82d2385a4f0835c29c4"
     },
     "R/helpers.R": {
       "checksum": "ed31e605f944dbf22afcf1953e917318"
@@ -3425,13 +3425,13 @@
       "checksum": "9336d112293f9e6daadf0cb5aa5657f4"
     },
     "server.R": {
-      "checksum": "eb266f91907ade9ccfd1c6a3ba977501"
+      "checksum": "0d4c494ffd482b764ce09ed0fa440ec7"
     },
     "ui.R": {
       "checksum": "c422b263a8eec965d90a5546475a292c"
     },
     "www/app.js": {
-      "checksum": "d3a7991c041a37700d63718977df6ee4"
+      "checksum": "6a5a9dbd08a4a94757c555d3f2b1daea"
     },
     "www/assets/small-mammal-living-poster-840.webp": {
       "checksum": "e78e20a1ffd7915e15deb8e8047dbc72"

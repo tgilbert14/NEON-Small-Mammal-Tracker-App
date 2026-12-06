@@ -225,7 +225,7 @@ function smtLoadStart(label) {
   // cannot close a later load's overlay.
   clearTimeout(smtSafetyTimer);
   smtSafetyTimer = setTimeout(function () {
-    if (note) note.textContent = "Still working. A large site or a slow NEON Portal can take a bit. You can close this and try again.";
+    if (note) note.textContent = "Still working. A large site can take a bit.";
     smtSafetyTimer = setTimeout(smtLoadDone, 5000);
   }, 90000);
 }

@@ -2022,3 +2022,70 @@ Driver implication, and next action.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
 - **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
   progress.
+
+### 2026-12-06 - climate layer 2026-12-4, card statistics on one line, the overlay note, the CI template / [Claude]
+
+- **Starting state:** branch `layer/2026-12-4` cut from `origin/main` `3bfea15` (PR #117 merged) in its
+  own worktree, a bounded worker for the lead (the rollout of climate layer 2026-12-4 and the suite CI
+  guard). It closes the open item above: the lead chose to drop the 90 s note's offer to close the
+  overlay.
+- **Changed files and classification:** shared layer (wording only), page text, checks, CI template; no
+  bundle, index, feed or number changed.
+  - `R/climate.R`, `data/driver_priors.csv`, `scripts/test_climate.R`: copied byte for byte from the
+    2026-12-4 release (md5 `e30e92d5…`, `97cccfda…`, `14b198e3…`, each equal to the release table).
+    `data/climate.rds` is unchanged (`7996ccc3…`). The producer files already match the release
+    (`scripts/refresh_climate.R` `8f24ff05…`, `scripts/aquatic_sites.csv` `da828f26…`,
+    `scripts/make_aquatic_sites.R` `ce81d263…`; unchanged since 2026-12-3), so they were not copied.
+    What a reader sees change: the reason under "Why this driver" at JORN and SRER; SJER, SOAP and
+    TEAK; and CLBJ, CPER, DCFS, KONA, KONZ, NOGP, OAES, STER and WOOD. No card line.
+  - `server.R`: `climate_nbsp()` on the card's setting, driver and caveat lines (441 to 443), the "in
+    context" line (500), the modal's setting line (519) and the association scan's "shuffle-null p"
+    (407, `output$envCorrNote`, page only). Not the "Why this driver" line (520) and not the scan
+    chart's own note (616, a plotly annotation).
+  - `scripts/test_climate_card.R` (new, run by `ci/test.sh`): two static checks over `server.R`. Both
+    fail on `3bfea15`, and one-line mutations of this branch fail them one at a time (the "in context"
+    line unwrapped; the shuffle-null p unwrapped).
+  - `www/app.js`: the 90 s note. Was "Still working. A large site or a slow NEON Portal can take a bit.
+    You can close this and try again."; now "Still working. A large site or a slow NEON Portal can take
+    a bit." The overlay has no control that closes it; it lifts by itself 5 s after the note.
+  - `scripts/test_ready_signal.R`: one new check (18, was 17): the 90 s note offers no way to close the
+    overlay while the overlay in `ui.R` holds no button or link. It fails on `3bfea15`, and it passes
+    on `3bfea15` once a button is added to the overlay, so it reads the control, not only the words.
+  - `scripts/check_tab_after_load.mjs`: at 91 s and 92 s the safety net also checks that the note offers
+    no way to close an overlay with no control. 10 checks per width, 20 in all (was 16).
+  - The CI template from TG-Data-Apps `990deec` (`neon-ci-sync.mjs --write`): `.github/workflows/check.yml`,
+    `ci/README.md`, `ci/local.sh`, `ci/parse.R`, `ci/phone.mjs`, `ci/setter-priority.R` and
+    `ci/setter-priority.allow` (no entry); the 15 shared files equal the template byte for byte.
+    `ci/app.conf` gains `PHONE_SITES="SRER HARV"`, `PHONE_PICKER="map #pickerMap"` and
+    `PHONE_ENV="SMT_LIVE=0"`.
+  - `manifest.json`: checksums for `R/climate.R`, `data/driver_priors.csv`, `server.R` and `www/app.js`
+    (`node ci/manifest.mjs fix`).
+- **Measured** (`git archive` of `3bfea15` and the branch, each run with `SMT_LIVE=0`, no NEON token,
+  outside HTTP refused). Each statistic is a DOM Range from its letter to the end of its value;
+  `getClientRects()` tops more than 2 px apart are separate lines.
+
+  | | `3bfea15` | branch |
+  | --- | --- | --- |
+  | statistics split at 375 and 1440 px (SRER and JORN: r and p; DSNY: 16 °C; card, modal and the scan's p; 18 measured) | 1: JORN at 375 px, "about r =" ends one line and "±0.67." starts the next | 0 |
+  | the same card and scan at every width from 320 to 440 px, step 2 (488 statistic-widths) | 44 split, at 42 widths | 0 |
+  | the 90 s note on Playwright's clock at 390 px (0 controls in the overlay; down by 96 s on both) | "Still working. A large site or a slow NEON Portal can take a bit. You can close this and try again." | "Still working. A large site or a slow NEON Portal can take a bit." |
+  | this branch's `check_tab_after_load.mjs`, SRER and JORN: loads that keep the chosen tab | 5 of 5 | 5 of 5 |
+  | the same run, safety-net checks passed (1440 and 390 px) | 16 of 20 (the four new note checks fail) | 20 of 20 |
+  | console errors | 0 | 0 |
+
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib 0.12.0), Node 24.20.0,
+  Playwright 1.62.1 (Chromium). `BOOT_PORT=8901 bash ci/local.sh` PASS with Playwright (215 s; "setters
+  ok: 44 observers in 9 R files", ready signal 18, setter priority 3, helpers 82, server 72, climate 90
+  passed and 6 skipped, climate card 2, `verify_bundle.R` 62 passed and 0 failed, boot ok, "phone ok:
+  ?site=SRER, then HARV through the picker, at 390 px ... no update refused", manifest 125 files match).
+  `NODE_PATH=/nonexistent BOOT_PORT=8911 bash ci/local.sh` PASS with one skip line for the phone
+  session (197 s).
+- **Not verified:** WebKit and Firefox (Chromium only), a real phone, the deployed app, and a real slow
+  load.
+- **Open item for the lead:** the note's "or a slow NEON Portal" is true only where the app fetches
+  live. On Connect `manifest.json` lists no neonUtilities, so `LIVE_FETCH` is FALSE (`global.R:108`) and a
+  site load reads the bundles only. "Still working. A large site can take a bit." would be a one-line
+  change in `www/app.js`; both new note checks pass either way.
+- **Driver implication:** NONE / NO DRIVER BYTE CHANGE (the Atlas takes the layer in its own sync).
+- **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
+  progress.

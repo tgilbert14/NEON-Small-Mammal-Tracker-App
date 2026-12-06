@@ -17,13 +17,15 @@ bash ci/local.sh
 ```
 
 It runs the steps `check` runs, in the same order, and stops at the first failure. It needs R with
-the app's packages, Node, and (optionally) `actionlint`.
+the app's packages, Node, and (optionally) `actionlint`. After the app starts it also runs the
+phone first session, when Playwright is installed (see below).
 
 ## What `check` does
 
 1. **Lint workflows and scripts** (`ci/static.sh`). The workflow files are valid, and every shell
    and JavaScript file parses.
-2. **Parse every R file** (`ci/parse.R`).
+2. **Parse every R file and check observer priorities** (`ci/parse.R`, which runs
+   `ci/setter-priority.R`). See below.
 3. **Run the app's tests** (`ci/test.sh`). This is the part that belongs to this app: its
    calculations, its data bundles, its server.
 4. **Start the app and load its first page** (`ci/boot.sh`), the way Connect starts it.
@@ -60,14 +62,53 @@ this fails only when a dependency really changed.
 - If you did mean to, the failed step prints two commands that fetch the manifest the run built.
   Commit that file.
 
+## Observer priorities
+
+Every output runs at priority 0. When an observer at priority 0 sets a value that an output reads
+beside the observer's own trigger, the output can run first and then be invalidated again by the
+set. If that output was hidden in the same message, Shiny's browser refuses the whole update ("the
+output is in an unexpected state of: 'invalidated'") and the page keeps the old site. Water Chemistry
+shipped this: 4 of 4 phone first sessions kept the old site on screen.
+
+`ci/setter-priority.R` reads the R files the app publishes and fails on such an observer. It prints
+the file and line, the trigger, the value, the outputs that read both, and the fix: add
+`priority = 100` to the observer. An observer at 100 runs before every output. Run the check alone
+with `Rscript --vanilla ci/setter-priority.R`; the comment at its top says how far it follows
+reactives and functions and what it cannot see.
+
+A real exception goes in `ci/setter-priority.allow`, which belongs to the app: one line each,
+`<file> | <trigger> | <reason>`, with the file and trigger copied from what the check prints. An
+entry without a reason, or one that no longer matches anything, fails the check.
+
+## The phone first session
+
+`ci/local.sh` runs `ci/phone.mjs` after the app starts, when Playwright can be imported
+(`npm install -g playwright`, then `npx playwright install chromium`); without it, it prints one
+line and goes on. It starts a fresh copy of the app, opens `?site=` the first site at 390 px with
+touch, switches to the second site with the app's own picker, and fails when Shiny's browser refuses
+an update or the hero band does not name the second site. `check` and `live` do not run it. Its
+settings are in `ci/app.conf`:
+
+| Setting | What it holds |
+| --- | --- |
+| `PHONE_SITES` | two site codes the bundles hold: the first is opened, then the second |
+| `PHONE_PICKER` | `map <selector of the Leaflet picker>` or `select <id of the site select>` |
+| `PHONE_BAND` | the band that names the loaded site (default `#heroStats`) |
+| `PHONE_CHANGE` | what brings a map picker back (default `#changeSite`) |
+| `PHONE_ENV` | `NAME=value` pairs the app starts with, for example `SMT_LIVE=0` |
+
+The app runs on `BOOT_PORT` + 1 (or `PHONE_PORT`) from its bundles alone: `NEON_TOKEN` is removed
+and outside requests are refused.
+
 ## Settings
 
 | File | What it holds |
 | --- | --- |
-| `ci/app.conf` | R version, package snapshot, the files Connect publishes, the app's URLs |
+| `ci/app.conf` | R version, package snapshot, the files Connect publishes, the app's URLs, the phone check's sites |
 | `ci/packages.txt` | the R packages CI installs |
 | `ci/test.sh` | this app's tests |
 | `ci/live.sh` | how to tell that Connect serves a given commit |
+| `ci/setter-priority.allow` | observers allowed to stay at priority 0, each with its reason (starts empty) |
 
 Everything else under `ci/`, and `check.yml` and `live.yml`, is the same in every app. Change those in
 the suite template and sync them; do not edit one repo's copy.

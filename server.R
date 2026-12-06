@@ -404,8 +404,8 @@ server <- function(input, output, session) {
         tags$span(class = "ec-meta",
           title = sprintf("shuffle-null p from re-scanning the best of %s driver\U00D7lag combos",
                           if (!is.null(pv)) as.character(pv$n_search) else "many"),
-          if (is.finite(p_val)) HTML(sprintf("shuffle-null <b>p = %.2f</b>%s", p_val,
-              if (!is.null(pv)) sprintf(" (best of %d)", pv$n_search) else ""))
+          if (is.finite(p_val)) HTML(climate_nbsp(sprintf("shuffle-null <b>p = %.2f</b>%s", p_val,
+              if (!is.null(pv)) sprintf(" (best of %d)", pv$n_search) else "")))
           else "series too short for a p"),
         tags$span(class = paste("ec-meta ec-dir", if (pos) "ec-sgn-pos" else "ec-sgn-neg"),
           HTML(sprintf("higher \U2192 <b>%s</b> catch rate", dir)))))
@@ -438,9 +438,9 @@ server <- function(input, output, session) {
     rail <- switch(ln$tier %||% "none", supported = "rail-strong", suggestive = "rail-mod", "rail-weak")
     div(class = paste("ec ec-climate", rail),
       div(class = "ec-eyebrow", bs_icon("cloud-sun"), tags$span("this site's climate driver")),
-      div(class = "ec-clim-line ec-clim-setting", ln$setting),
-      if (!is.null(ln$driver)) div(class = "ec-clim-line ec-clim-driver", ln$driver),
-      if (!is.null(ln$caveat)) div(class = "ec-clim-line ec-clim-caveat", ln$caveat),
+      div(class = "ec-clim-line ec-clim-setting", climate_nbsp(ln$setting)),
+      if (!is.null(ln$driver)) div(class = "ec-clim-line ec-clim-driver", climate_nbsp(ln$driver)),
+      if (!is.null(ln$caveat)) div(class = "ec-clim-line ec-clim-caveat", climate_nbsp(ln$caveat)),
       div(class = "ec-clim-more",
         tags$a(href = "#", class = "sampling-how", `data-smt-input` = "climDetail", `data-smt-nonce` = "1",
                "Why this driver, and the years behind it")))
@@ -497,7 +497,7 @@ server <- function(input, output, session) {
       pick <- unique(c(yrs[which.min(m$x)], yrs[which.max(m$x)]))
       words <- vapply(pick, function(yr) sprintf("%d: %s", yr,
         climate_rank_words(CLIM, s, cp$L$driver, yr) %||% ""), "")
-      tags$p(class = "clim-context", paste0(paste(words, collapse = "; "), "."))
+      tags$p(class = "clim-context", climate_nbsp(paste0(paste(words, collapse = "; "), ".")))
     }
     links <- t$links
     tab <- if (!is.null(links) && nrow(links)) {
@@ -516,7 +516,7 @@ server <- function(input, output, session) {
     showModal(modalDialog(
       title = HTML(sprintf("This site's climate driver <span class='si-code'>(%s)</span>", htmltools::htmlEscape(s))),
       easyClose = TRUE, size = "l", footer = modalButton("Close"),
-      tags$p(tags$b(ln$setting)),
+      tags$p(tags$b(climate_nbsp(ln$setting))),
       if (!is.null(why_row)) tags$p(tags$b("Why this driver. "), paste0(sub("\\.$", "", why_row$reason), ". "), src),
       if (!is.null(cp)) tagList(
         plotlyOutput("climScatter", height = "320px"),

@@ -1,0 +1,6 @@
+# Observers ci/setter-priority.R lets stay at priority 0 or below. This file
+# belongs to the app: the suite sync starts it empty and never changes it.
+# One line each, the file and trigger copied from what the check prints:
+#   <file> | <trigger> | <reason>
+# An entry without a reason, or one that no longer matches anything, fails
+# the check.

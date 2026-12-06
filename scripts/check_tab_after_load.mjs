@@ -20,7 +20,8 @@
 //
 // Then the overlay's safety net, on Playwright's clock, at 1440 and 390 px:
 // smtLoadStart() with no load behind it keeps the overlay up at 89 s and 91 s
-// (with the 90 s note) and lifts it by 96 s. A second start 92 s into a first
+// (with the 90 s note, which offers no way to close the overlay, since the
+// overlay has no control that does) and lifts it by 96 s. A second start 92 s into a first
 // one, once right after a loadDone and once with none between, opens with the
 // page's own note again (not the first load's 90 s note) and is still up 10 s
 // later, so an earlier load's 5 s lift cannot close a later load's overlay.
@@ -227,7 +228,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   const overlay = () => page.evaluate(() => {
     const ov = document.getElementById("loadOverlay");
     const note = document.querySelector(".load-note");
-    return { up: !!ov && getComputedStyle(ov).display !== "none", note: note ? note.textContent.trim() : "" };
+    return { up: !!ov && getComputedStyle(ov).display !== "none", note: note ? note.textContent.trim() : "",
+             control: !!ov && ov.querySelectorAll("button, a, [role='button']").length > 0 };
   });
   const expect = (label, s, up, noteStart) => {
     const ok = s.up === up && (!up || !noteStart || s.note.startsWith(noteStart));
@@ -235,6 +237,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     if (!ok) netFailed++;
     console.log(`${ok ? "ok  " : "FAIL"} safety net at ${at}, ${label}: the overlay is ${s.up ? `up, note "${s.note.slice(0, 48)}"` : "down"}` +
       `${ok ? "" : ` (expected ${up ? `up${noteStart ? ` with "${noteStart}..."` : ""}` : "down"})`}`);
+  };
+  // The overlay has no control that closes it (it lifts itself 5 s after the
+  // 90 s note), so that note must not offer to close it. On main 3bfea15 it said
+  // "You can close this and try again."
+  const expectNoCloseOffer = (label, s) => {
+    const ok = s.control || !/\b(close|dismiss|try again)\b/i.test(s.note);
+    netChecks++;
+    if (!ok) netFailed++;
+    console.log(`${ok ? "ok  " : "FAIL"} safety net at ${at}, ${label}: the note offers ${ok ? "no" : "a"} way to close an overlay with no control: "${s.note}"`);
   };
   await step(`safety net at ${at}`, async () => {
     await page.clock.install();
@@ -245,12 +256,16 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await page.clock.runFor(89000);
     expect("89 s after a start that never hears loadDone", await overlay(), true, PAGE_NOTE);
     await page.clock.runFor(2000);
-    expect("91 s", await overlay(), true, LATE_NOTE);
+    const at91 = await overlay();
+    expect("91 s", at91, true, LATE_NOTE);
+    expectNoCloseOffer("91 s", at91);
     await page.clock.runFor(5000);
     expect("96 s", await overlay(), false, "");
     await page.evaluate(() => smtLoadStart("first"));
     await page.clock.runFor(92000);
-    expect("92 s into a first start", await overlay(), true, LATE_NOTE);
+    const at92 = await overlay();
+    expect("92 s into a first start", at92, true, LATE_NOTE);
+    expectNoCloseOffer("92 s into a first start", at92);
     await page.evaluate(() => { smtLoadDone(); smtLoadStart("second"); });
     expect("a start right after a loadDone at 92 s", await overlay(), true, PAGE_NOTE);
     await page.clock.runFor(10000);

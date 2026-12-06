@@ -218,6 +218,31 @@ note_back <- regexpr("note.textContent = note.dataset.base;", load_start, fixed 
 check(grepl('var note = document.querySelector(".load-note");', load_start, fixed = TRUE) &&
         note_keep > 0 && note_back > note_keep && set_at > note_back,
       "www/app.js: smtLoadStart() puts the overlay's first note back before it sets the safety timer")
+# The 90 s note said "You can close this and try again.", but the overlay has no
+# control that closes it: it lifts by itself 5 s later. The note may offer to
+# close the overlay only while the overlay in ui.R holds a button or link. This
+# check fails on main 3bfea15.
+late_step <- regmatches(load_start, regexpr(
+  "smtSafetyTimer = setTimeout\\(function \\(\\) \\{[\\s\\S]*?\\}, 90000\\)", load_start, perl = TRUE))
+late_note <- if (length(late_step) == 1L)
+  regmatches(late_step, regexec('note\\.textContent = "([^"]*)"', late_step))[[1]][2] else NA_character_
+find_overlay <- function(e) {
+  if (!is.call(e)) return(NULL)
+  if (identical(e[[1]], as.name("div")) && identical(e$id, "loadOverlay")) return(e)
+  for (i in seq_along(e)[-1L]) {
+    if (is_missing_arg(e[[i]])) next
+    hit <- find_overlay(e[[i]])
+    if (!is.null(hit)) return(hit)
+  }
+  NULL
+}
+overlay <- NULL
+for (ex in parse("ui.R", keep.source = FALSE)) if (is.null(overlay)) overlay <- find_overlay(ex)
+overlay_src <- paste(deparse(overlay), collapse = " ")
+overlay_control <- grepl("actionButton|actionLink|tags\\$button|tags\\$a\\b|modalButton|onclick", overlay_src)
+check(!is.na(late_note) && startsWith(late_note, "Still working.") && !is.null(overlay) &&
+        (overlay_control || !grepl("\\b(close|dismiss|try again)\\b", late_note, ignore.case = TRUE)),
+      "www/app.js: the overlay's 90 s note offers no way to close it, since the overlay in ui.R has no control that does")
 
 # 6. Focus after a load (2026-12-06). Mosquito's hero-band focus with Water
 #    Chemistry's guard. ingest() marks the load that opened a site with loadDone

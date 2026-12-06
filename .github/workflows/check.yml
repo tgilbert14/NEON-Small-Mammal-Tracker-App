@@ -75,7 +75,7 @@ jobs:
 
       # From here on a failed step does not stop the later ones, so one run
       # reports everything that is wrong.
-      - name: Parse every R file
+      - name: Parse every R file and check observer priorities
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         run: Rscript --vanilla ci/parse.R
 
