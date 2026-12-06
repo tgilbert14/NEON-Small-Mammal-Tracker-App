@@ -1793,3 +1793,52 @@ Driver implication, and next action.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
 - **Next action:** green CI on the draft pull request, then a person merges when no refresh run is
   in progress, and the live `ddl-build` moves to this branch's manifest digest.
+
+### 2026-12-06 - dialog header contrast in both themes / [Claude]
+
+- **Starting state:** branch `fix/dialog-header-contrast` cut from `origin/main` `07065bc` (PR #113
+  merged) in its own worktree, on the lead's request after the PR #113 report.
+- **Defect (measured on `07065bc`):** every dialog's title sits on the `--pine` header bar. In light
+  mode the titles read 4.62:1, but the site code beside the title (About, the climate detail) carried
+  `opacity: .8` and read 3.55:1. In dark mode the bar brightens to `#38a8e8`, and white text read
+  2.65:1 for every title and 2.20:1 for the site code.
+- **Changed files and classification:** runtime styling and a test; no bundle, index, feed or number
+  changed.
+  - `www/styles.css`: `.modal-header .si-code` drops its opacity. In dark mode the header text takes
+    the dark-mode page colour `#070d1f` (`--bg`), and a header close button stays dark
+    (`filter: none`), as in Vegetation. This file is the suite's canonical chrome, so sibling apps
+    that copy it take the change.
+  - New `scripts/check_dialog_header.mjs`, run by `ci/test.sh`: reads the header colours and
+    `--pine` for both themes from `styles.css`, requires 4.5:1, and requires the site code to carry
+    no opacity and a dark-mode header close button to stay dark. It fails on `07065bc`.
+  - `manifest.json`: checksum for `www/styles.css` (`node ci/manifest.mjs fix`).
+- **Measured (headless Chromium 151, port 7431, `?site=SRER`, no NEON requests):** all 14 dialogs the
+  app opens (How SRER was sampled; the climate detail; About SRER; About for an unknown code; Compare
+  two sites; Detection is not abundance; the six stat breakdowns; Individuals caught at 2+ grids;
+  Possible measurement errors from the Community table's first flag), in light and in dark (through
+  the app's own toggle), at 1440 x 900 and 390 x 844: 56 openings on `07065bc` and 56 on the branch,
+  all opened. Colours come from the rendered dialog's computed styles, composited over the bar.
+
+  | | `07065bc` light | `07065bc` dark | branch light | branch dark |
+  |---|---|---|---|---|
+  | title, all 14 dialogs | 4.62:1 | 2.65:1 | 4.62:1 | 7.30:1 |
+  | site code (About, climate detail) | 3.55:1 | 2.20:1 | 4.62:1 | 7.30:1 |
+  | footer close button text (unchanged) | 3.33:1 | 6.10:1 | 3.33:1 | 6.10:1 |
+
+  No dialog has a close button in its header; each closes from its footer ("Close", or "Got it" on
+  Detection is not abundance), visible in every opening. The title icons take the title colour. No
+  title overflows its header at 390 px, every header is in view, and the console has 0 errors in all
+  eight passes.
+- **Open item for the lead:** the footer close button reads 3.33:1 in light mode (`#e0685a` text and
+  border on white, 15 px, weight 500): visible, but under 4.5:1 for its text. Its colour is the
+  theme's `secondary` (`global.R:515`), which other buttons share, so it is left for a separate
+  decision.
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib 0.12.0), Node
+  24.20.0, Playwright 1.62.1. `BOOT_PORT=7431 bash ci/local.sh` PASS (dialog header light 4.62:1
+  and dark 7.30:1, ready signal 8, helpers 80, server 72, climate 86 passed and 5 skipped,
+  `verify_bundle.R` 62 passed and 0 failed, boot ok, manifest 125 files match).
+- **Residual risks:** 4.62:1 in light mode is close to the 4.5:1 line; a lighter `--pine` would cross
+  it, and `scripts/check_dialog_header.mjs` would fail first.
+- **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
+- **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
+  progress.
