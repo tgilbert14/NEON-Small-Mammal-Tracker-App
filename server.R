@@ -802,8 +802,16 @@ server <- function(input, output, session) {
       updateSelectInput(session, "envLayer", selected = rv$pendingEnvLayer)
     }
     rv$pendingEnvLayer <- NULL
-    session$sendCustomMessage("countUp", list())
-    session$sendCustomMessage("loadDone", list())   # hide the loading overlay
+    # Say ready only after this flush. nav_select() and the update*Input() calls
+    # above wait for the end of the flush, but a custom message goes out at once:
+    # sent here, "ready" reached the browser first, the overlay lifted, and a tab
+    # chosen in that moment was switched back to `land` when the flush arrived.
+    # The browser handles messages in order, so by "ready" the tab switch and the
+    # input updates are applied and the hero has its values.
+    session$onFlushed(function() {
+      session$sendCustomMessage("countUp", list())
+      session$sendCustomMessage("loadDone", list())   # hide the loading overlay
+    }, once = TRUE)
     # delighters: deep-linkable URL + persist last-site / recents, only here on a
     # real successful load. The localStorage write goes through shinyjs::runjs (a
     # direct client-side eval) rather than a custom-message handler, so the ring
@@ -861,7 +869,11 @@ server <- function(input, output, session) {
     # the overlay. (Cleared on demo loads and failed loads so retries still run.)
     key <- paste(site, as.character(s0), as.character(e0), prov, sep = "|")
     if (!is.null(rv$data) && identical(rv$loaded_key, key)) {
-      session$sendCustomMessage("loadDone", list()); return(invisible())
+      # Already open, so nothing loads. The overlay still lifts after this flush,
+      # because the flush can carry a tab switch: the search tab's "Go to this
+      # site" selects Overview before it calls here.
+      session$onFlushed(function() session$sendCustomMessage("loadDone", list()), once = TRUE)
+      return(invisible())
     }
     rv$loaded_key <- key
 
@@ -1128,7 +1140,9 @@ server <- function(input, output, session) {
 
   # one shared "Go to this site" button -> load that site's bundle + jump to
   # Overview. Reuses the exact map-click path (load_site_full), so the sidebar
-  # state/site selectors sync and the load is identical everywhere.
+  # state/site selectors sync and the load is identical everywhere. The switch
+  # to Overview goes out with the load's flush, and "ready" waits for that flush
+  # (ingest(), and load_site() for a site that is already open).
   search_go_btn <- function(code)
     sprintf("<button type='button' class='sp-btn sp-go search-go' data-smt-input='searchGoSite' data-smt-value='%s'>Go to this site &rarr;</button>",
             htmltools::htmlEscape(code, attribute = TRUE))
