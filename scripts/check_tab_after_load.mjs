@@ -18,9 +18,11 @@
 //           site" for another site (lands on Overview), then again for the site
 //           now open (nothing loads; the switch to Overview still goes out).
 //
-// Then the overlay's safety net, on Playwright's clock: smtLoadStart() with no
-// load behind it keeps the overlay up at 89 s and 91 s (with the 90 s note) and
-// lifts it by 96 s; a start right after a loadDone at 92 s is still up 10 s
+// Then the overlay's safety net, on Playwright's clock, at 1440 and 390 px:
+// smtLoadStart() with no load behind it keeps the overlay up at 89 s and 91 s
+// (with the 90 s note) and lifts it by 96 s. A second start 92 s into a first
+// one, once right after a loadDone and once with none between, opens with the
+// page's own note again (not the first load's 90 s note) and is still up 10 s
 // later, so an earlier load's 5 s lift cannot close a later load's overlay.
 //
 // Needs Playwright with Chromium (npm install -g playwright; npx playwright install chromium).
@@ -129,8 +131,8 @@ async function loadAndClick(page, label, action, armed = false) {
   results.push({ label, ok });
   console.log(`${ok ? "ok  " : "FAIL"} ${label}: tab at ready ${s.ready.tab}, clicked ${CLICK}; ${HOLD_MS / 1000} s later the tabs input is ${s.input} and the open pane is ${s.pane}${ok ? "" : " (switched back)"}; address ${s.url}`);
 }
-async function newPage(browser, armAtStart = null) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+async function newPage(browser, armAtStart = null, viewport = { width: 1440, height: 900 }) {
+  const ctx = await browser.newContext({ viewport });
   await ctx.route(/neonscience\.org/i, (r) => r.abort());   // the check never fetches from NEON
   const page = await ctx.newPage();
   const errors = [];
@@ -211,13 +213,17 @@ if (sites.length >= 2) {
   await ctx.close();
 }
 
-// safety net: a start with no load behind it, on the page's own clock. With no
-// loadDone the overlay shows a note at 90 s and lifts 5 s later; a loadDone and
-// a new start inside those 5 s must keep the new load's overlay up.
+// safety net: a start with no load behind it, on the page's own clock, at 1440
+// and 390 px. With no loadDone the overlay shows a note at 90 s and lifts 5 s
+// later. A second start 92 s into a first one, right after a loadDone or with
+// none between, must open with the page's own note and keep its overlay up.
+const PAGE_NOTE = "Building the leaderboard";   // the note ui.R builds the overlay with
+const LATE_NOTE = "Still working.";             // the note the 90 s step writes
 let netChecks = 0;
 let netFailed = 0;
-{
-  const { ctx, page, errors } = await newPage(browser);
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  const at = `${viewport.width} px`;
+  const { ctx, page, errors } = await newPage(browser, null, viewport);
   const overlay = () => page.evaluate(() => {
     const ov = document.getElementById("loadOverlay");
     const note = document.querySelector(".load-note");
@@ -227,29 +233,38 @@ let netFailed = 0;
     const ok = s.up === up && (!up || !noteStart || s.note.startsWith(noteStart));
     netChecks++;
     if (!ok) netFailed++;
-    console.log(`${ok ? "ok  " : "FAIL"} safety net, ${label}: the overlay is ${s.up ? `up, note "${s.note.slice(0, 48)}"` : "down"}` +
+    console.log(`${ok ? "ok  " : "FAIL"} safety net at ${at}, ${label}: the overlay is ${s.up ? `up, note "${s.note.slice(0, 48)}"` : "down"}` +
       `${ok ? "" : ` (expected ${up ? `up${noteStart ? ` with "${noteStart}..."` : ""}` : "down"})`}`);
   };
-  await step("safety net", async () => {
+  await step(`safety net at ${at}`, async () => {
     await page.clock.install();
     await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout: 120000 });
     await page.waitForFunction(() => window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected(), null, { timeout: 120000 });
     await settle(page);
     await page.evaluate(() => smtLoadStart("safety net check"));
     await page.clock.runFor(89000);
-    expect("89 s after a start that never hears loadDone", await overlay(), true, "Building the leaderboard");
+    expect("89 s after a start that never hears loadDone", await overlay(), true, PAGE_NOTE);
     await page.clock.runFor(2000);
-    expect("91 s", await overlay(), true, "Still working.");
+    expect("91 s", await overlay(), true, LATE_NOTE);
     await page.clock.runFor(5000);
     expect("96 s", await overlay(), false, "");
     await page.evaluate(() => smtLoadStart("first"));
     await page.clock.runFor(92000);
+    expect("92 s into a first start", await overlay(), true, LATE_NOTE);
     await page.evaluate(() => { smtLoadDone(); smtLoadStart("second"); });
+    expect("a start right after a loadDone at 92 s", await overlay(), true, PAGE_NOTE);
     await page.clock.runFor(10000);
-    expect("a start right after a loadDone at 92 s, 10 s later", await overlay(), true, "");
+    expect("that start 10 s later", await overlay(), true, PAGE_NOTE);
+    await page.evaluate(() => smtLoadDone());
+    await page.evaluate(() => smtLoadStart("third"));
+    await page.clock.runFor(92000);
+    await page.evaluate(() => smtLoadStart("fourth"));
+    expect("a second start 92 s into a first, no loadDone between", await overlay(), true, PAGE_NOTE);
+    await page.clock.runFor(10000);
+    expect("that start 10 s later", await overlay(), true, PAGE_NOTE);
     await page.evaluate(() => smtLoadDone());
   });
-  noteErrors("in the safety-net page", errors);
+  noteErrors(`in the safety-net page at ${at}`, errors);
   await ctx.close();
 }
 await browser.close();

@@ -841,4 +841,16 @@ check(identical(sb$title, "Species, ranked by captures") &&
         grepl("^1 ear-tagged", sb$rows$sub[1]) && grepl("^3 ear-tagged", sb$rows$sub[2]),
       "the Species stat dialog says it ranks by captures, and it does (5 captures of 1 animal first)")
 
+# Its insight line says what the top number is: captures, recaptures included.
+# It used to say the top species "dominates" and that "the bottom of the list is
+# where the rare finds hide", which reads captures as abundance (this check
+# fails on main dd8eb38). A tie at the top names every species that shares it:
+# with Neotoma albigula cut to 3 captures, both species have 3.
+sb_tie <- stat_breakdown(sb_fix[-(1:2), ], NULL, "species")
+check(identical(sb$insight, "<b><i>Neotoma albigula</i></b> has the most captures: 5, recaptures included.") &&
+        identical(sb_tie$insight, paste("<b><i>Dipodomys merriami</i></b> and <b><i>Neotoma albigula</i></b>",
+                                        "have the most captures: 3 each, recaptures included.")) &&
+        !grepl("dominat|rare|abundan|common", paste(sb$insight, sb_tie$insight), ignore.case = TRUE),
+      "the Species dialog's insight names the most-captured species and says the count includes recaptures")
+
 cat(sprintf("\nAll %d helper contract tests passed.\n", passed))

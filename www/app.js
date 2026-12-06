@@ -208,6 +208,12 @@ function smtLoadStart(label) {
   }
   var siteEl = document.getElementById("loadSite");
   if (siteEl) siteEl.textContent = siteText;
+  // Every load opens with the note the page was built with. The first start
+  // keeps that text in data-base and each start puts it back, so a load never
+  // opens with an earlier load's 90 s note (as in Plant Phenology's
+  // smtLoadStart()).
+  var note = document.querySelector(".load-note");
+  if (note) { if (!note.dataset.base) note.dataset.base = note.textContent; note.textContent = note.dataset.base; }
   ov.style.display = "flex";
   // tactile "got it", only after a real tap: a ?site= deep link starts a load
   // with no user gesture, and Chrome logs a console error for that vibrate
@@ -219,7 +225,6 @@ function smtLoadStart(label) {
   // cannot close a later load's overlay.
   clearTimeout(smtSafetyTimer);
   smtSafetyTimer = setTimeout(function () {
-    var note = document.querySelector(".load-note");
     if (note) note.textContent = "Still working. A large site or a slow NEON Portal can take a bit. You can close this and try again.";
     smtSafetyTimer = setTimeout(smtLoadDone, 5000);
   }, 90000);
