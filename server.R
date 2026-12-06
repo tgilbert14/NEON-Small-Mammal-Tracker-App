@@ -1924,7 +1924,7 @@ server <- function(input, output, session) {
            tip = sprintf("Distinct ear-tagged animals. NEON logged %s further captures without a lasting tag ID (mostly shrews at eastern sites); those are counted as captures, not individuals. Click for the most-caught individuals.",
                          format(cs$untagged_captures %||% 0L, big.mark = ","))),
         vb(cs$species,        "Species",       "diagram-3-fill",  "#5fb56a", "species",
-           tip = sprintf("Distinct species identified, %s with a confirmed species-level identification (not cf. or aff.). Click for species ranked by abundance.", fmt_int(cs$species_confirmed %||% cs$species))),
+           tip = sprintf("Distinct species identified, %s with a confirmed species-level identification (not cf. or aff.). Click for species ranked by captures.", fmt_int(cs$species_confirmed %||% cs$species))),
         vb(cs$recap_rate,     "Recapture rate","arrow-repeat",    "#138086", "recapture", pct = TRUE,
            tip = "Share of captures that were re-encounters. Click for recapture rate by species."),
         vb(cs$trap_nights,    "Trap-nights",   "moon-stars-fill", "#5b3a8a", "trapnights",

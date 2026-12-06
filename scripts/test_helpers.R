@@ -823,4 +823,22 @@ check(any(ln$label == "49 traps from May 2017" & ln$x0 == as.Date("2017-04-16"))
         all(nchar(mk_s$label) <= 40) && all(mk_s$x1 >= mk_s$x0),
       "sampling_marks: a dashed line labelled '49 traps from May 2017' half a month before May 2017")
 
+# The Species stat dialog lists species in species_summary() order, which is by
+# captures (every handling, recaptures too), so its header names captures, not
+# abundance (2026-12-06). In this fixture the two orders differ: Neotoma
+# albigula has 5 captures of 1 ear-tagged animal, Dipodomys merriami 3 captures
+# of 3 animals.
+sb_fix <- data.frame(
+  tagID = c(rep("NEON.MAM.D14.R0001", 5L), "NEON.MAM.D14.R0002", "NEON.MAM.D14.R0003",
+            "NEON.MAM.D14.R0004"),
+  scientificName = c(rep("Neotoma albigula", 5L), rep("Dipodomys merriami", 3L)),
+  lifeStage = "adult", weight = c(rep(150, 5L), 40, 41, 42), stringsAsFactors = FALSE)
+sb <- stat_breakdown(sb_fix, NULL, "species")
+check(identical(sb$title, "Species, ranked by captures") &&
+        !grepl("abundance|common", paste(sb$title, sb$subtitle), ignore.case = TRUE) &&
+        grepl("albigula", sb$rows$name[1], fixed = TRUE) &&
+        identical(sb$rows$metric, c("5 caps", "3 caps")) &&
+        grepl("^1 ear-tagged", sb$rows$sub[1]) && grepl("^3 ear-tagged", sb$rows$sub[2]),
+      "the Species stat dialog says it ranks by captures, and it does (5 captures of 1 animal first)")
+
 cat(sprintf("\nAll %d helper contract tests passed.\n", passed))
