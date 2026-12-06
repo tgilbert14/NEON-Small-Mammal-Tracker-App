@@ -1894,3 +1894,73 @@ Driver implication, and next action.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
 - **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
   progress.
+
+### 2026-12-06 - focus moves to the hero band after a load that opened a site / [Claude]
+
+- **Starting state:** branch `fix/focus-after-load` cut from `origin/main` `5cee743` (PR #115 merged)
+  in its own worktree, a bounded worker for the lead. The lead's decision on items 4 and 5 (option c):
+  Mosquito's focus after a load with Water Chemistry's guard, in Inverts, Phenology and this app.
+  Before: the app moved no focus after a load; 12 of 12 loads in the lead's probe ended on `<body>`.
+- **Changed files and classification:** runtime behaviour, one CSS rule pair, checks; no bundle,
+  index, feed or number changed.
+  - `server.R`: `ingest()`'s `loadDone`, sent from `session$onFlushed()`, now carries `list(ok = TRUE)`.
+    Every other `loadDone` still sends `list()`: no captures, a refused code, an empty site, the
+    bundle-only build, a failed fetch, and a site that is already open (`load_site()`, "Already open,
+    so nothing loads"). The hero's outer div is now `div(class = "hero-band", ...)`; the band had no
+    class, so there was nothing to focus.
+  - `www/app.js`: `smtFocusHeroBand()` and `smtFocusHeroOnNextRender()` from Mosquito `aa0426a`, the
+    guard from Water Chemistry `0adbb69` (`wcFocusBand`). The `loadDone` handler lifts the overlay,
+    then on ok focuses `#heroStats .hero-band` (`tabindex="-1"`) unless the person is on a visible
+    control outside the splash and the map popup. It focuses with `preventScroll`; when the band's
+    top is off screen (a picker load leaves the page where the map was) the page goes to the top. A
+    scroll still running at ready is stopped first (an instant `scrollTo` to the current position): in
+    My Little Inverts, whose `html` has `scroll-behavior: smooth`, a running scroll carried a band that
+    took focus in view off screen. If the band is not in place at ready, focus waits for the hero's
+    next render (15 s limit).
+  - `www/styles.css`: the picker's ring (`.picker-start:focus-visible`, 3 px `var(--sky)`, offset
+    6 px, radius 8 px) on the band for keyboard focus; none for pointer focus. `--sky` #2f8fc4 on the
+    light page `--bg` #eef3fb is 3.2:1; #5cc6f5 on the dark `--bg` #070d1f is about 10:1 (computed).
+  - `scripts/test_ready_signal.R`: five new checks (16, was 11): `ingest()`'s flushed `loadDone` is the
+    one that carries `ok = TRUE`; the hero renders `div(class = "hero-band")`; the handler lifts the
+    overlay, then focuses only on ok, and nothing else calls `smtFocusHeroBand()`; the focus keeps the
+    guard, stops a running scroll, sets `tabindex -1`, uses `preventScroll` and scrolls to the top only
+    when the band is off screen; the ring. The `smtLoadDone()` check reads the multi-line handler. On
+    `5cee743` the first new check fails ("server.R: ingest()'s loadDone from session$onFlushed()
+    carries ok = TRUE; ..."), and each of 14 mutants fails the matching check (the ok moved to a
+    refused, an already-open or no send; no class; no ok gate; no guard; no splash and popup in the
+    guard; no `preventScroll`; always to the top; no `tabindex`; no scroll stop; no ring; an extra
+    focus caller; an extra `smtLoadDone()` caller).
+  - `manifest.json`: checksums for `server.R`, `www/app.js`, `www/styles.css` (`node ci/manifest.mjs fix`).
+- **Measured** (`git archive` of `5cee743` and of the branch, the app run with `SMT_LIVE=0`, no NEON
+  token, every non-local request refused; one session per width: cold `?site=SRER`, then picker
+  switches; a second session for the cold case with the help button focused before ready):
+
+  | at 1440 and 390 px | `5cee743` | branch |
+  | --- | --- | --- |
+  | cold `?site=SRER` | `<body>` (no band element) | band focused, ring shown, in view, scrollY 0 |
+  | switch by key (Enter on HARV's Explore) | `<body>`, page left 725 / 917 px down | band focused, ring shown, in view, scrollY 0 |
+  | switch by mouse (SRER's Explore) | `<body>`, page left 962 / 1096 px down | band focused, no ring (pointer), in view, scrollY 0 |
+  | help button focused before ready, switch | help button, page left 905 / 1108 px down | help button, page left 905 / 1108 px down |
+  | help button focused before ready, cold `?site=SRER` | help button | help button |
+  | a smooth scroll from 0 to 700 px running at ready | `<body>`, page at 700 px | band focused, in view, scrollY 0 |
+  | refused (`siteExplore` ZZZZ, focus on `<body>`) | `<body>`, `loadDone` `[]` | `<body>`, `loadDone` `[]` |
+  | console errors | 0 | 0 |
+
+  The band's computed outline on keyboard focus is `solid 3px rgb(47, 143, 196) offset 6px`; screenshots
+  at 1440 and 390 px show the whole ring, and no ancestor clips it. `scripts/check_tab_after_load.mjs`
+  on the branch: 7 of 7 loads keep the chosen tab (cold SRER, JORN, HARV, KONZ; change site; search,
+  including "Go to this site" for the site already open) and 4 of 4 safety-net checks pass (exit 0).
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0), Node 24.20.0, Playwright
+  1.62.1 (Chromium 151). `BOOT_PORT=7499 bash ci/local.sh` PASS (ready signal 16, setter priority 3,
+  helpers 81, server 72, climate 86 passed and 5 skipped, `verify_bundle.R` 62 passed and 0 failed,
+  boot ok, manifest 125 files match). No refresh run in progress when pushed.
+- **Not verified:** WebKit and Firefox (Chromium only), a screen reader's reading of the focused band,
+  a real phone, the deployed app, and the next-render fallback (in every measured load the band was in
+  place at ready).
+- **Open items for the lead:** a site that is already open sends `loadDone` without ok, so it moves no
+  focus. The Search tab's "Go to this site" for that site switches to Overview and hides the button
+  that had focus; sending ok there too would put focus on the band (the guard still leaves a person on
+  a visible control). One line in `load_site()` and the first new check, if wanted.
+- **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
+- **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
+  progress.
