@@ -1,12 +1,13 @@
 #!/usr/bin/env Rscript
 
-# Tests for the shared climate layer, version 2026-12-3: R/climate.R, data/driver_priors.csv,
+# Tests for the shared climate layer, version 2026-12-4: R/climate.R, data/driver_priors.csv,
 # data/climate.rds, data/climate_aquatic.rds and data/aquatic_settings.csv.
-# No network. Runs from anywhere: Rscript --vanilla climate-v3/tests/test_climate.R
+# No network. Runs from anywhere: Rscript --vanilla climate-v4/tests/test_climate.R
 #
-# The checks that need tests/fixtures/ (the six live apps' frozen answers from 2026-12-1, 2026-12-2
-# and this release, the 2026-12-1 and 2026-12-2 tables and Plant Diversity's survey functions) and
-# the byte-level release claims run in the staging folder only. Copied into an app as
+# The checks that need tests/fixtures/ (the six live apps' frozen answers from 2026-12-1, 2026-12-2,
+# 2026-12-3 and this release, every app's and the Atlas's answers under 2026-12-3 and this release,
+# the 2026-12-1, 2026-12-2 and 2026-12-3 layers and tables, and Plant Diversity's survey functions)
+# and the byte-level release claims run in the staging folder only. Copied into an app as
 # scripts/test_climate.R, the file runs everything else with the weather files that app ships
 # (data/climate.rds, data/climate_aquatic.rds or both) and says which parts it skipped. Each app's
 # ci/test.sh also calls climate_ci_check() with its own kinds, responses and manifest (see SYNC.md
@@ -18,7 +19,7 @@ file_arg <- sub("^--file=", "", args[grepl("^--file=", args)])
 root <- if (length(file_arg)) normalizePath(file.path(dirname(file_arg), "..")) else normalizePath(".")
 source(file.path(root, "R", "climate.R"))
 fixtures <- file.path(root, "tests", "fixtures")
-STAGING <- file.exists(file.path(fixtures, "golden_2026-12-3.rds"))
+STAGING <- file.exists(file.path(fixtures, "golden_2026-12-4.rds"))
 data_dir <- file.path(root, "data")
 HAS_TERRESTRIAL <- file.exists(file.path(data_dir, "climate.rds"))
 HAS_AQUATIC <- file.exists(file.path(data_dir, "climate_aquatic.rds"))
@@ -53,9 +54,9 @@ card <- function(t, ...) {
 # ---- the release ------------------------------------------------------------------------------
 # R/climate.R by content, line endings aside (.clim_text_md5): re-pinned with every release, so an
 # app's copy of the layer that was edited, or copied from another release, fails here first.
-LAYER_MD5 <- "bb8fc3a7c76767fb7a75c3b961291e2b"
-check(identical(.clim_text_md5(file.path(root, "R", "climate.R")), LAYER_MD5) && identical(CLIMATE_PRIORS_VERSION, "2026-12-3"),
-      sprintf("R/climate.R is the 2026-12-3 release (md5 %s, line endings aside); if this fails, copy R/climate.R again from the staging folder", substr(LAYER_MD5, 1, 8)))
+LAYER_MD5 <- "e30e92d58be7e82d2385a4f0835c29c4"
+check(identical(.clim_text_md5(file.path(root, "R", "climate.R")), LAYER_MD5) && identical(CLIMATE_PRIORS_VERSION, "2026-12-4"),
+      sprintf("R/climate.R is the 2026-12-4 release (md5 %s, line endings aside); if this fails, copy R/climate.R again from the staging folder", substr(LAYER_MD5, 1, 8)))
 
 # ---- setting rules ---------------------------------------------------------------------------
 nrm <- function(...) {
@@ -187,8 +188,8 @@ check(tier("lead", 12, 0.8, 0.004, 0.02, 0.4, 0.94, 0.7, "+", confidence = "low"
 # ---- the driver table ---------------------------------------------------------------------------
 pri_path <- file.path(data_dir, "driver_priors.csv")
 P <- climate_read_priors(pri_path)
-check(nrow(P) == 163L && identical(unique(P$version), "2026-12-3") && identical(names(P), CLIMATE_PRIOR_COLS),
-      "data/driver_priors.csv is version 2026-12-3 with 163 rows and passes its checks")
+check(nrow(P) == 163L && identical(unique(P$version), "2026-12-4") && identical(names(P), CLIMATE_PRIOR_COLS),
+      "data/driver_priors.csv is version 2026-12-4 with 163 rows and passes its checks")
 counts <- table(P$response)
 check(all(counts[c("mammal_cpue", "greenup_doy", "plant_richness_m2", "plant_intro_pct", "beetle_activity", "mosq_activity", "bird_index")] ==
             c(14, 14, 12, 11, 11, 11, 11)) && counts[["veg_dbh_increment"]] == 11L &&
@@ -205,10 +206,11 @@ if (STAGING) {
   # 2026-12-3 changes these cells of the 84 terrestrial rows on purpose and no others. Lines are
   # the table's CSV lines, line 1 the header: the lead's named rows 2, 5, 9, 14, 29 and 58; the
   # none rows reworded off "sets" and "because" (41, 65, 79 to 81, 83 to 85); and a wait filled in
-  # on every none row that had none (29 rows, each empty in 2026-12-1).
+  # on every none row that had none (29 rows, each empty in 2026-12-1). 2026-12-4 adds the lead
+  # reasons on lines 2, 19 and 27, reworded off "sets".
   ALLOWED <- c("2:confidence", "2:source_label", "2:source_url", "5:basis", "9:confidence", "14:confidence",
                "29:reason", "29:basis", "58:confidence", "58:source_label", "58:source_url",
-               paste0(c(41, 65, 79:81, 83:85), ":reason"))
+               paste0(c(41, 65, 79:81, 83:85), ":reason"), paste0(c(2, 19, 27), ":reason"))
   WAITS <- c(18, 23, 30, 33, 36, 37, 40, 44, 47, 52, 53, 56, 60, 61, 64, 67, 68, 70, 71, 75, 76, 78:85)
   changed <- character(0)
   for (i in 1:84) for (cc in setdiff(names(old), "version"))
@@ -218,7 +220,7 @@ if (STAGING) {
           identical(P$confidence[c(1, 8, 13)], rep("low", 3)) && identical(P$confidence[57], "moderate") &&
           identical(P$basis[c(4, 28)], rep("ecological expectation", 2)) &&
           identical(P$source_url[c(1, 57)], c("https://doi.org/10.1034/j.1600-0706.2000.880302.x", "https://doi.org/10.1111/gcb.13619")),
-        sprintf("the 84 terrestrial rows of 2026-12-1 differ only in the %d cells the lead named (rows 2, 5, 9, 14, 29 and 58, and eight none reasons reworded) and the %d waits filled in", length(ALLOWED), length(WAITS)))
+        sprintf("the 84 terrestrial rows of 2026-12-1 differ only in the %d cells the lead named (rows 2, 5, 9, 14, 29 and 58, eight none reasons reworded, and in 2026-12-4 the lead reasons on rows 2, 19 and 27) and the %d waits filled in", length(ALLOWED), length(WAITS)))
   old2 <- utils::read.csv(file.path(fixtures, "driver_priors_2026-12-2.csv"), stringsAsFactors = FALSE, na.strings = "NA", encoding = "UTF-8")
   check(nrow(old2) == 164L && identical(old2$site[122], "TECR") && identical(old2$driver[122], "swe_max_mm") &&
           identical(old2[c(107, 158), "tier"], c("lead", "lead")) && identical(P[c(107, 157), "tier"], c("none", "none")) &&
@@ -229,15 +231,61 @@ if (STAGING) {
           grepl("three-year", P$reason[147], fixed = TRUE) && identical(P$basis[148], "ecological expectation") &&
           identical(P$source_url[148], "https://doi.org/10.1111/j.1365-2427.2006.01691.x"),
         "the lead's aquatic edits: line 108 (tropical stream conductance) and line 159 (mountain dry stream EPT share) state no driver, line 123 is gone, and lines 112, 114, 115, 117, 129, 131, 149, 150 and 161 read as decided")
-} else skip("the table edits against 2026-12-1 and 2026-12-2 (needs tests/fixtures)")
+  # 2026-12-4 is wording only. Lines are this table's (the 2026-12-3 numbering, line 1 the header).
+  old3 <- utils::read.csv(file.path(fixtures, "driver_priors_2026-12-3.csv"), stringsAsFactors = FALSE, na.strings = "NA", encoding = "UTF-8")
+  for (col in setdiff(names(old3), "lag_years")) old3[[col]][is.na(old3[[col]])] <- ""
+  REWORDED <- c(
+    "2:reason" = "The grass and summer-annual seed crop is expected to follow summer rain, and seed-eating rodents breed on that crop the next year. The response is known to be irregular",
+    "19:reason" = "Annual-grass and seed production is expected to follow winter rain; oak acorn crops also matter and are not weather in the same year",
+    "27:reason" = "Grass production and seed are expected to follow growing-season rain, and rodents follow a year later",
+    "115:reason" = "Winter frontal storms bring the long floods and sustained flow here; a dry winter leaves a short, concentrating, often broken stream",
+    "115:waiting_for" = "NEON discharge and flood dates",
+    "120:reason" = "After a wetter winter the stream is expected to run high for longer before the dry-summer recession",
+    "122:reason" = "After more winter rain and snow the high-flow season is expected to last longer, before solutes concentrate in the summer recession",
+    "124:reason" = "Spring and early-summer flow is expected to follow October to May rain and snow",
+    "148:reason" = "Rain totals mix floods that scour the bed and drying that shrinks it; a three-year record at one desert stream showed a seasonal cycle that floods did little to alter")
+  changed3 <- character(0)
+  for (cc in setdiff(names(old3), "version")) for (i in seq_len(nrow(old3)))
+    if (!identical(as.character(old3[[cc]][i]), as.character(P[[cc]][i]))) changed3 <- c(changed3, sprintf("%d:%s", i + 1L, cc))
+  cell <- function(k) P[[sub("^[0-9]+:", "", k)]][as.integer(sub(":.*$", "", k)) - 1L]
+  check(nrow(old3) == 163L && identical(unique(old3$version), "2026-12-3") && setequal(changed3, names(REWORDED)) &&
+          identical(vapply(names(REWORDED), cell, ""), REWORDED) &&
+          all(grepl("\\bsets?\\b", old3$reason[c(2, 19, 27, 120, 122, 124) - 1L], perl = TRUE)) &&
+          grepl("Sycamore", old3$reason[147], fixed = TRUE) && grepl("68%", old3$reason[114], fixed = TRUE),
+        "2026-12-4 changes nine text cells of the 2026-12-3 table and nothing else: the six lead reasons that said a season sets the response (lines 2, 19, 27, 120, 122 and 124) and the desert stream rows that carried one site's facts (line 115's reason and wait, line 148), each as written here")
+  # Every site, response and survey month: the same stated rows as 2026-12-3 but for their words.
+  v3 <- new.env(); sys.source(file.path(fixtures, "climate_2026-12-3.R"), envir = v3)
+  t3_path <- file.path(fixtures, "driver_priors_2026-12-3.csv")
+  old_b <- list(terrestrial = v3$climate_load(file.path(data_dir, "climate.rds"), priors = t3_path),
+                aquatic = v3$climate_load(file.path(data_dir, "climate_aquatic.rds"), priors = t3_path))
+  new_b <- list(terrestrial = climate_load(file.path(data_dir, "climate.rds")), aquatic = climate_load(file.path(data_dir, "climate_aquatic.rds")))
+  DECIDE <- c("setting", "site", "response", "tier", "driver", "sign", "lag_years", "confidence", "basis", "source_label", "source_url", "testable")
+  bare <- function(d, cols) { d <- as.data.frame(d)[cols]; rownames(d) <- NULL; d }
+  cells <- 0L; moved <- worded <- character(0)
+  for (k in names(new_b)) for (s in new_b[[k]]$settings$site) for (r in CLIMATE_RESPONSE_INFO$response[CLIMATE_RESPONSE_INFO$domain == k])
+    for (m in c(NA_integer_, 1:12)) {
+      po <- v3$climate_priors_for(old_b[[k]], s, r, survey_month = m); pn <- climate_priors_for(new_b[[k]], s, r, survey_month = m)
+      cells <- cells + 1L
+      if (!identical(bare(po, DECIDE), bare(pn, DECIDE)) || !identical(attr(po, "survey"), attr(pn, "survey"))) moved <- c(moved, sprintf("%s %s %s", s, r, m))
+      if (!identical(bare(po, c("reason", "waiting_for")), bare(pn, c("reason", "waiting_for")))) worded <- c(worded, paste(s, r))
+    }
+  rw_rows <- old3[as.integer(sub(":.*$", "", names(REWORDED))) - 1L, c("setting", "response")]
+  in_rw <- function(bb) { st <- bb$settings[, c("site", "setting")]; unlist(lapply(seq_len(nrow(rw_rows)), function(i) {
+    s_in <- st$site[st$setting == rw_rows$setting[i]]                # none: an aquatic row in the land file, or the other way
+    if (length(s_in)) paste(s_in, rw_rows$response[i]) })) }
+  where <- unique(c(in_rw(new_b$terrestrial), in_rw(new_b$aquatic)))
+  if (length(moved)) cat("  stated rows that moved:", paste(utils::head(moved, 10), collapse = "; "), "\n")
+  check(cells == 13L * (47L * 8L + 34L * 4L) && !length(moved) && setequal(unique(worded), where) && length(where) == 21L,
+        sprintf("at every site, response and survey month (%d cells) the stated rows' tier, driver, sign, lag, confidence, basis, source and survey choice are 2026-12-3's; only the words differ, at the %d site-responses whose setting row was reworded", cells, length(where)))
+} else skip("the table edits against 2026-12-1, 2026-12-2 and 2026-12-3 (needs tests/fixtures)")
 none <- P$tier == "none"
 check(all(nzchar(trimws(P$waiting_for[none]))) && sum(none) == 103L,
       "every one of the 103 rows that states no driver says what it waits for")
 codes <- c(CLIMATE_AQUATIC_SITES, CLIMATE_TERRESTRIAL_SITES)
 check(!any(vapply(codes, function(s) any(grepl(paste0("\\b", s, "\\b"), c(P$reason, P$waiting_for), perl = TRUE)), logical(1))),
       "no reason or wait names a NEON site code, since each is printed at every site of its setting")
-check(!any(grepl("\\b(sets?|because)\\b", P$reason[none], perl = TRUE, ignore.case = TRUE)),
-      "no row that states no driver says a factor sets the response or that something happens because of it")
+check(!any(grepl("\\b(sets?|because)\\b", P$reason, perl = TRUE, ignore.case = TRUE)),
+      "no row says a factor sets the response or that something happens because of it (the none rows since 2026-12-3, every row since 2026-12-4)")
 text_cols <- unlist(P[, c("reason", "waiting_for", "source_label")])
 check(!any(grepl("\\b(drives|causes|explains)\\b", text_cols, ignore.case = TRUE)) && !any(grepl("\u2014", text_cols)) &&
         !any(grepl("\\bEPT\\b|\\bet al\\b", text_cols)) && all(grepl("^https://", P$source_url[nzchar(P$source_url)])),
@@ -288,10 +336,10 @@ if (HAS_TERRESTRIAL) {
   check(isTRUE(climate_validate(raw, 47L)) && isTRUE(climate_validate(b, 47L)) && nrow(b$settings) == 47L &&
           setequal(b$settings$site, CLIMATE_TERRESTRIAL_SITES),
         "the terrestrial file loads, holds the 47 terrestrial sites and passes climate_validate(b, 47) as before")
-  check(identical(b$meta$priors_version, "2026-12-3") && identical(b$meta$priors_version_built, "2026-12-1") &&
+  check(identical(b$meta$priors_version, "2026-12-4") && identical(b$meta$priors_version_built, "2026-12-1") &&
           identical(b$meta$priors_md5, unname(tools::md5sum(pri_path))) && nrow(b$priors) == 95L &&
           all(.clim_setting_domain(b$priors$setting) == "terrestrial"),
-        "loading reads the terrestrial rows of the 2026-12-3 table beside the file and records both versions")
+        "loading reads the terrestrial rows of the 2026-12-4 table beside the file and records both versions")
   again <- climate_settings(b$normals, b$climatology)
   check(identical(again$setting, b$settings$setting) && identical(again$preseason_months, b$settings$preseason_months),
         "every terrestrial site's setting is what the rules give for its normals")
@@ -383,14 +431,15 @@ if (HAS_TERRESTRIAL) {
         "a stated driver that never changed says so by name (decision B), rather than count 10 of 6")
 
   # ---- six live apps: this release's answers pinned; the numbers unchanged since 2026-12-1 -------------
-  # golden_2026-12-3.rds holds what this layer and table give for the 325 live site-responses
+  # golden_2026-12-4.rds holds what this layer and table give for the 325 live site-responses
   # (scripts/make_regression_fixture.R --answers); scripts/compare_golden.R lists every line it
-  # changes against golden_2026-12-2.rds, and NOTES.md gives the reason for each kind.
+  # changes against golden_2026-12-3.rds (none), and NOTES.md gives the reason for each kind.
   if (STAGING) {
     fx <- readRDS(file.path(fixtures, "six_app_feeds.rds"))
     gold1 <- readRDS(file.path(fixtures, "golden_2026-12-1.rds"))
     gold2 <- readRDS(file.path(fixtures, "golden_2026-12-2.rds"))
     gold3 <- readRDS(file.path(fixtures, "golden_2026-12-3.rds"))
+    gold4 <- readRDS(file.path(fixtures, "golden_2026-12-4.rds"))
     explore_of <- function(s) {
       kv <- strsplit(strsplit(s, ",")[[1]], "=")
       stats::setNames(as.integer(vapply(kv, `[`, "", 2)), vapply(kv, `[`, "", 1))
@@ -403,18 +452,20 @@ if (HAS_TERRESTRIAL) {
     }
     numeric_cols <- c("role", "driver", "label", "more", "lag", "expected", "n", "p", "p_adj", "lo", "hi", "r_detrended",
                       "measured", "first_year", "last_year", "years")
-    bad3 <- bad1 <- character(0); r_blanked <- 0L; tier_moves <- moves_since_2 <- character(0)
-    for (k in seq_along(gold3$results)) {
-      g3 <- gold3$results[[k]]; g2 <- gold2$results[[k]]; g1 <- gold1$results[[k]]
+    bad4 <- bad1 <- character(0); r_blanked <- 0L; tier_moves <- moves_since_2 <- character(0)
+    for (k in seq_along(gold4$results)) {
+      g4 <- gold4$results[[k]]; g2 <- gold2$results[[k]]; g1 <- gold1$results[[k]]
       key <- function(g) paste(g$app, g$site, g$response)
-      if (!identical(key(g1), key(g3)) || !identical(key(g2), key(g3))) { bad3 <- c(bad3, "fixture order"); next }
-      a <- fx$apps[fx$apps$app == g3$app & fx$apps$response == g3$response, ]
-      y <- fx$feeds[fx$feeds$app == g3$app & fx$feeds$response == g3$response & fx$feeds$site == g3$site, c("year", "value")]
-      t <- run(b, g3$site, g3$response, y, explore = explore_of(a$explore))
+      if (!identical(key(g1), key(g4)) || !identical(key(g2), key(g4)) || !identical(key(gold3$results[[k]]), key(g4))) {
+        bad4 <- c(bad4, "fixture order"); next
+      }
+      a <- fx$apps[fx$apps$app == g4$app & fx$apps$response == g4$response, ]
+      y <- fx$feeds[fx$feeds$app == g4$app & fx$feeds$response == g4$response & fx$feeds$site == g4$site, c("year", "value")]
+      t <- run(b, g4$site, g4$response, y, explore = explore_of(a$explore))
       ln <- card(t, a$noun, a$plural, up = a$up, down = a$down)
-      id <- key(g3)
-      if (!isTRUE(all.equal(t$links, g3$links)) || !identical(t$tried, g3$tried) || !identical(!is.null(t$none), g3$none) ||
-          !identical(ln, g3$lines)) bad3 <- c(bad3, id)
+      id <- key(g4)
+      if (!isTRUE(all.equal(t$links, g4$links)) || !identical(t$tried, g4$tried) || !identical(!is.null(t$none), g4$none) ||
+          !identical(ln, g4$lines)) bad4 <- c(bad4, id)
       if (!identical(is.null(g1$links), is.null(t$links)) || !identical(g1$tried, t$tried) || !identical(g1$none, !is.null(t$none))) {
         bad1 <- c(bad1, id); next
       }
@@ -431,12 +482,16 @@ if (HAS_TERRESTRIAL) {
         tier_moves <- c(tier_moves, sprintf("%s %s %s: %s to %s", id, t$links$role[j], t$links$driver[j], g1$links$tier[j], t$links$tier[j]))
       for (j in which(g2$links$tier != t$links$tier)) moves_since_2 <- c(moves_since_2, paste(id, t$links$driver[j]))
     }
-    if (length(bad3)) cat("  differences from golden_2026-12-3.rds:", paste(utils::head(bad3, 20), collapse = "; "), "\n")
+    if (length(bad4)) cat("  differences from golden_2026-12-4.rds:", paste(utils::head(bad4, 20), collapse = "; "), "\n")
     if (length(bad1)) cat("  differences from golden_2026-12-1.rds:", paste(utils::head(bad1, 20), collapse = "; "), "\n")
-    check(!length(bad3) && length(gold3$results) == 325L && identical(gold3$version, CLIMATE_PRIORS_VERSION) &&
-            identical(gold3$layer_md5, .clim_text_md5(file.path(root, "R", "climate.R"))) && identical(gold3$table_md5, CLIMATE_PRIORS_MD5) &&
-            identical(gold3$bundle_md5, unname(tools::md5sum(file.path(data_dir, "climate.rds")))),
+    check(!length(bad4) && length(gold4$results) == 325L && identical(gold4$version, CLIMATE_PRIORS_VERSION) &&
+            identical(gold4$layer_md5, .clim_text_md5(file.path(root, "R", "climate.R"))) && identical(gold4$table_md5, CLIMATE_PRIORS_MD5) &&
+            identical(gold4$bundle_md5, unname(tools::md5sum(file.path(data_dir, "climate.rds")))),
           "six live apps, 325 site-responses: every link table and card line is this release's pinned answer, made from this layer, table and weather file")
+    check(identical(gold4$results, gold3$results) && identical(gold3$version, "2026-12-3") &&
+            identical(gold3$layer_md5, .clim_text_md5(file.path(fixtures, "climate_2026-12-3.R"))) &&
+            identical(gold3$table_md5, .clim_text_md5(file.path(fixtures, "driver_priors_2026-12-3.csv"))),
+          "and they are 2026-12-3's answers, made from the frozen 2026-12-3 layer and table: every link table at full precision, every driver tried and every card line, so the wording release moved no tier, number or line at any of the 325")
     check(!length(bad1),
           sprintf("and every n, r, p, counted p, interval, detrended r and year is what the shipped 2026-12-1 layer gave (a p under 0.0005 read as one value), apart from the r no longer returned under six pairs (%d links)", r_blanked))
     cat(sprintf("  tier moves since 2026-12-1: %s\n", paste(tier_moves, collapse = "; ")))
@@ -538,11 +593,15 @@ if (HAS_AQUATIC) {
   aq <- climate_load(file.path(data_dir, "climate_aquatic.rds"))
   check(!is.null(aq) && isTRUE(climate_validate_aquatic(aq, 34L)) && setequal(aq$settings$site, CLIMATE_AQUATIC_SITES) &&
           identical(aq$meta$domain, "aquatic") && aq$meta$years[1] == 1991L && aq$meta$years[2] >= 2025L &&
-          (!STAGING || identical(aq$meta$years, c(1991L, 2025L))) && identical(aq$meta$settings_rules, "2026-12-3") &&
+          (!STAGING || identical(aq$meta$years, c(1991L, 2025L))) && identical(aq$meta$settings_rules, "2026-12-4") &&
           nrow(aq$priors) == 68L && all(.clim_setting_domain(aq$priors$setting) == "aquatic"),
-        "data/climate_aquatic.rds loads, holds the 34 aquatic sites from 1991, built with the 2026-12-3 setting rules, with the 68 aquatic rows of the table")
+        "data/climate_aquatic.rds loads, holds the 34 aquatic sites from 1991, built with the 2026-12-4 setting rules, with the 68 aquatic rows of the table")
   check(length(intersect(CLIMATE_AQUATIC_SITES, CLIMATE_TERRESTRIAL_SITES)) == 0L, "no aquatic site code is a terrestrial code")
   aqs <- utils::read.csv(file.path(data_dir, "aquatic_settings.csv"), stringsAsFactors = FALSE)
+  raw_aq <- readRDS(file.path(data_dir, "climate_aquatic.rds"))
+  check(identical(unique(aqs$rules_version), CLIMATE_AQUATIC_RULES_VERSION) && identical(raw_aq$meta$settings_rules, CLIMATE_AQUATIC_RULES_VERSION) &&
+          identical(raw_aq$meta$priors_version, CLIMATE_PRIORS_VERSION) && identical(unique(raw_aq$priors$version), CLIMATE_PRIORS_VERSION),
+        "data/aquatic_settings.csv and the table inside data/climate_aquatic.rds are this release's, so a sync that copies one aquatic file and not the other fails here")
   m <- merge(aq$pixel, aqs[, c("site", "lat", "lng", "setting", "waterbody")], by = "site", suffixes = c("", ".csv"))
   check(nrow(m) == 34L && isTRUE(all.equal(m$lat, m$lat.csv)) && isTRUE(all.equal(m$lng, m$lng.csv)) &&
           identical(m$setting, aq$settings$setting[match(m$site, aq$settings$site)]),
@@ -672,6 +731,32 @@ if (HAS_AQUATIC) {
         "the card prints the snow caveat at the six snow-fed sites and the drainage caveat at ARIK, BLUE and SYCA, as one short line, and at no other site")
 } else skip("the aquatic bundle (data/climate_aquatic.rds not in this copy)")
 
+# ---- every app and the Atlas, 2026-12-3 against this release ------------------------------------
+# suite_2026-12-3.rds and suite_2026-12-4.rds hold what each release gives for every site and
+# response the nine product apps and the Atlas use, each called as that app calls the layer
+# (scripts/make_regression_fixture.R --suite, inputs in suite_feeds_2026-12-06.rds); the second was
+# made from this layer, table and weather files. scripts/compare_golden.R lists each changed line.
+if (STAGING) {
+  s3 <- readRDS(file.path(fixtures, "suite_2026-12-3.rds")); s4 <- readRDS(file.path(fixtures, "suite_2026-12-4.rds"))
+  decided <- c("app", "response", "site", "survey_month", "links", "tried", "none")
+  same_links <- vapply(seq_along(s4$results), function(i) identical(s3$results[[i]][decided], s4$results[[i]][decided]), logical(1))
+  line_diff <- why_diff <- character(0)
+  for (i in seq_along(s4$results)) {
+    a <- s3$results[[i]]; z <- s4$results[[i]]; id <- paste(a$app, a$site, a$response)
+    for (f in union(names(a$lines), names(z$lines))) if (!identical(a$lines[[f]], z$lines[[f]])) line_diff <- c(line_diff, paste(id, f))
+    for (f in union(names(a$why), names(z$why))) if (!identical(a$why[[f]], z$why[[f]])) why_diff <- c(why_diff, paste(id, f))
+  }
+  wfiles <- file.path(data_dir, c("climate.rds", "climate_aquatic.rds"))
+  check(length(s4$results) == 1016L && length(unique(vapply(s4$results, `[[`, "", "app"))) == 10L && all(same_links) &&
+          identical(s4$layer_md5, .clim_text_md5(file.path(root, "R", "climate.R"))) && identical(s4$table_md5, CLIMATE_PRIORS_MD5) &&
+          identical(s4$bundle_md5, unname(tools::md5sum(wfiles))) &&
+          identical(s3$layer_md5, .clim_text_md5(file.path(fixtures, "climate_2026-12-3.R"))) &&
+          identical(s3$table_md5, .clim_text_md5(file.path(fixtures, "driver_priors_2026-12-3.csv"))) &&
+          identical(s3$inputs_md5, unname(tools::md5sum(file.path(fixtures, "suite_feeds_2026-12-06.rds")))) && identical(s4$inputs_md5, s3$inputs_md5) &&
+          setequal(line_diff, c("inverts SYCA inv_density driver", "atlas SYCA inv_density driver")) && length(why_diff) == 44L,
+        "every site and response of the nine apps and the Atlas, 1,016 in all, called as each app calls the layer: every link table and driver tried is 2026-12-3's, and two card lines changed, the desert stream density reason at SYCA in Inverts and in the Atlas")
+} else skip("every app and the Atlas against 2026-12-3 (needs tests/fixtures)")
+
 # ---- the loader and the release check each app runs in CI (lead decision 6) ---------------------
 # Without the table beside it, a weather file's own copy of the table counts only if it is this
 # release's, so an app that does not publish data/driver_priors.csv shows no card rather than an
@@ -683,7 +768,7 @@ if (HAS_TERRESTRIAL) {
   lt <- withCallingHandlers(climate_load(file.path(lone_t, "climate.rds")),
                             warning = function(w) { wl <<- c(wl, conditionMessage(w)); invokeRestart("muffleWarning") })
   as_built <- climate_load(file.path(lone_t, "climate.rds"), priors = NULL)
-  check(is.null(lt) && length(wl) == 1L && grepl("is version 2026-12-1, not 2026-12-3, so no driver card is shown", wl, fixed = TRUE) &&
+  check(is.null(lt) && length(wl) == 1L && grepl("is version 2026-12-1, not 2026-12-4, so no driver card is shown", wl, fixed = TRUE) &&
           identical(as_built$meta$priors_version, "2026-12-1"),
         "the terrestrial file without the table beside it shows no card and says why, rather than state 2026-12-1's drivers")
 }
@@ -691,7 +776,7 @@ if (HAS_AQUATIC) {
   lone_a <- file.path(tempfile("lone"), "data"); dir.create(lone_a, recursive = TRUE)
   invisible(file.copy(file.path(data_dir, "climate_aquatic.rds"), lone_a))
   la <- tryCatch(climate_load(file.path(lone_a, "climate_aquatic.rds")), warning = function(w) NULL)
-  check(!is.null(la) && nrow(la$priors) == 68L && identical(la$meta$priors_version, "2026-12-3"),
+  check(!is.null(la) && nrow(la$priors) == 68L && identical(la$meta$priors_version, "2026-12-4"),
         "the aquatic file, built with this release's table, still reads its own copy when the table beside it is missing")
 }
 RESP_OF <- c(terrestrial = "mammal_cpue", aquatic = "swc_spc")
@@ -702,7 +787,7 @@ ci_copy <- function(files) {
 }
 ci_err <- function(...) errmsg(climate_ci_check(...))
 ok_here <- climate_ci_check(data_dir, KINDS, unname(RESP_OF[KINDS]), manifest = NULL)
-check(identical(ok_here$priors_md5, CLIMATE_PRIORS_MD5) && identical(ok_here$priors_version, "2026-12-3") && all(KINDS %in% names(ok_here)),
+check(identical(ok_here$priors_md5, CLIMATE_PRIORS_MD5) && identical(ok_here$priors_version, "2026-12-4") && all(KINDS %in% names(ok_here)),
       sprintf("climate_ci_check passes on this copy's table and %s weather", paste(KINDS, collapse = " and ")))
 d_edit <- ci_copy(c("driver_priors.csv", WFILE[[K1]]))
 q <- utils::read.csv(pri_path, stringsAsFactors = FALSE, na.strings = "NA", encoding = "UTF-8")
@@ -712,7 +797,7 @@ d_crlf <- ci_copy(c("driver_priors.csv", WFILE[[K1]]))
 writeBin(charToRaw(paste0(paste(readLines(pri_path, encoding = "UTF-8"), collapse = "\r\n"), "\r\n")), file.path(d_crlf, "driver_priors.csv"))
 check(grepl("driver_priors.csv is missing", ci_err(ci_copy(WFILE[[K1]]), K1, manifest = NULL), fixed = TRUE) &&
         !nzchar(errmsg(climate_read_priors(file.path(d_edit, "driver_priors.csv")))) &&
-        grepl("is not the version 2026-12-3 table this layer was released with", ci_err(d_edit, K1, manifest = NULL), fixed = TRUE) &&
+        grepl("is not the version 2026-12-4 table this layer was released with", ci_err(d_edit, K1, manifest = NULL), fixed = TRUE) &&
         !nzchar(ci_err(d_crlf, K1, manifest = NULL)) &&
         !identical(unname(tools::md5sum(file.path(d_crlf, "driver_priors.csv"))), CLIMATE_PRIORS_MD5),
       "the release check stops on a missing table and on an edited one that still passes its checks, and passes a copy with Windows line endings")
@@ -735,10 +820,13 @@ check(grepl("holds settings that this layer's rules do not give for its own norm
       "it stops on a weather file whose settings this layer's rules do not give")
 if (HAS_AQUATIC) {
   d_rules <- ci_copy(c("driver_priors.csv", "climate_aquatic.rds"))
-  ba <- readRDS(file.path(d_rules, "climate_aquatic.rds")); ba$meta$settings_rules <- "2026-12-2"
+  ba <- readRDS(file.path(d_rules, "climate_aquatic.rds")); ba$meta$settings_rules <- "2026-12-3"
   saveRDS(ba, file.path(d_rules, "climate_aquatic.rds"))
-  check(grepl("was built with the aquatic setting rules 2026-12-2, not 2026-12-3", ci_err(d_rules, "aquatic", manifest = NULL), fixed = TRUE),
-        "it stops on an aquatic file built with the 2026-12-2 setting rules (rebuild it: scripts/refresh_climate.R --aquatic --settings-only)")
+  e_rules <- ci_err(d_rules, "aquatic", manifest = NULL)
+  check(grepl("climate_aquatic.rds was built with the aquatic setting rules 2026-12-3, not 2026-12-4.", e_rules, fixed = TRUE) &&
+          grepl("Copy it and ", e_rules, fixed = TRUE) && grepl("aquatic_settings.csv from the same release as R/climate.R", e_rules, fixed = TRUE) &&
+          grepl("Rscript --vanilla scripts/refresh_climate.R --aquatic --settings-only", e_rules, fixed = TRUE),
+        "it stops on an aquatic file built for 2026-12-3, naming the file and the fix: copy it and data/aquatic_settings.csv from the release, or rebuild both with the settings-only command")
 }
 d_m <- ci_copy(c("driver_priors.csv", WFILE[[K1]]))
 mf <- file.path(dirname(d_m), "manifest.json")
@@ -751,10 +839,10 @@ check(grepl("^Driver cards may not show on Connect: ", e_m) && grepl("does not l
         identical(m_ok$manifest, mf) && !nzchar(ci_err(d_m, K1, manifest = file.path(dirname(d_m), "absent.json"))),
       "it stops when manifest.json leaves out a file the cards need, since Connect publishes only what it lists, and passes once it is listed")
 if (STAGING) {
-  check(identical(unname(tools::md5sum(pri_path)), CLIMATE_PRIORS_MD5) && identical(CLIMATE_PRIORS_MD5, "1d82047d27a7f57f1f1b57ea79518138") &&
+  check(identical(unname(tools::md5sum(pri_path)), CLIMATE_PRIORS_MD5) && identical(CLIMATE_PRIORS_MD5, "97cccfda3e046e6c99cd35c8a3fa8a16") &&
           identical(unname(tools::md5sum(file.path(data_dir, "climate.rds"))), "7996ccc3a5c60d351502d88b960cac1c") &&
           identical(unname(tools::md5sum(file.path(root, "R", "climate.R"))), LAYER_MD5),
-        "release claims: data/driver_priors.csv is the table R/climate.R pins (md5 1d82047d), R/climate.R is the file this test pins, and data/climate.rds is byte for byte the 2026-12-1 file (md5 7996ccc3)")
+        "release claims: data/driver_priors.csv is the table R/climate.R pins (md5 97cccfda), R/climate.R is the file this test pins, and data/climate.rds is byte for byte the 2026-12-1 file (md5 7996ccc3)")
 } else skip("the byte-level release claims (staging only; an app copy checks content)")
 
 AMP1 <- 1.0
@@ -902,6 +990,69 @@ check(!any(grepl("\\b(drives|causes|explains)\\b", ALL_LINES, ignore.case = TRUE
 check(!any(grepl("all 2 |against a cut|No clear link in these|Opposite to what was expected here|The stated link is", ALL_LINES)) &&
         !any(grepl("[^.] Peak snow water", ALL_LINES)),
       sprintf("no card line keeps a 2026-12-2 phrase: \"all 2\", \"against a cut\", \"No clear link in these\", \"Opposite to what was expected here\", \"The stated link is\", or a capital Peak mid-sentence (%d lines)", length(ALL_LINES)))
+
+# ---- climate_nbsp: a statistic stays on one line of a page (2026-12-4) ----------------------------
+# The card's sentences stay plain text (exports, PDFs, copies and these tests read them); an app
+# passes a line through climate_nbsp() only where it turns it into HTML. Non-ASCII is typed as
+# intToUtf8() and compared byte for byte, so these checks read the same under LANG=C.
+NB <- intToUtf8(160L); DEG_C <- paste0(intToUtf8(176L), "C"); MINUS <- intToUtf8(8722L); PLUSMINUS <- intToUtf8(177L)
+bytes <- function(x) vapply(x, function(s) if (is.na(s)) NA_character_ else paste(as.character(charToRaw(s)), collapse = " "), "", USE.NAMES = FALSE)
+nb_in <- c(driver = paste0("Expected main driver: July to September rain. Catch rate was higher the year after a wetter July to September, ",
+                           "r = +0.65 over 12 year-pairs, 2012 to 2023."),
+           caveat = paste0("Suggestive, not settled: p = 0.012 for this one stated test and 0.048 when both seasonal drivers on this card are counted. ",
+                           "Without 2019, r = ", MINUS, "0.12."),
+           short = paste0("No clear link yet in these 8 years, 2016 to 2023: r = +0.21, p = 0.62. ",
+                          "A record this short can only show one beyond about r = ", PLUSMINUS, "0.71."),
+           setting = paste0("Warm, humid Southeast: the coldest month averages 8 ", DEG_C, " and rain covers 106% of evaporative demand."),
+           context = paste0("March to May temperature at the site: 9.4 ", DEG_C, ", the 3rd coldest of 35 years; -2.1 ", DEG_C, " in 1993."),
+           alone = paste0("per = 3; rp = 4; up = 5; x.r = 6; R = 2; r=0.5; p under 0.001; 16", DEG_C, "; 8 ", intToUtf8(176L), "F."))
+nb_want <- c(paste0("Expected main driver: July to September rain. Catch rate was higher the year after a wetter July to September, ",
+                    "r", NB, "=", NB, "+0.65 over 12 year-pairs, 2012 to 2023."),
+             paste0("Suggestive, not settled: p", NB, "=", NB, "0.012 for this one stated test and 0.048 when both seasonal drivers on this card are counted. ",
+                    "Without 2019, r", NB, "=", NB, MINUS, "0.12."),
+             paste0("No clear link yet in these 8 years, 2016 to 2023: r", NB, "=", NB, "+0.21, p", NB, "=", NB, "0.62. ",
+                    "A record this short can only show one beyond about r", NB, "=", NB, PLUSMINUS, "0.71."),
+             paste0("Warm, humid Southeast: the coldest month averages 8", NB, DEG_C, " and rain covers 106% of evaporative demand."),
+             paste0("March to May temperature at the site: 9.4", NB, DEG_C, ", the 3rd coldest of 35 years; -2.1", NB, DEG_C, " in 1993."),
+             nb_in[["alone"]])
+nb_out <- climate_nbsp(nb_in)
+check(identical(bytes(nb_out), bytes(nb_want)) && identical(names(nb_out), names(nb_in)),
+      "climate_nbsp() puts a no-break space on each side of the \"=\" in \"r = \" and \"p = \" and between a number and a degree C, and leaves every other \"=\", \"p under\", an unspaced value and degrees F alone")
+unmarked <- nb_in[["setting"]]; Encoding(unmarked) <- "unknown"
+check(identical(bytes(climate_nbsp(c(a = "r = 1", b = NA))), bytes(c(paste0("r", NB, "=", NB, "1"), NA))) &&
+        identical(names(climate_nbsp(c(a = "r = 1", b = NA))), c("a", "b")) &&
+        identical(bytes(climate_nbsp(nb_out)), bytes(nb_out)) &&
+        identical(bytes(climate_nbsp(unmarked)), bytes(nb_want[4])) &&
+        is.null(climate_nbsp(NULL)) && identical(climate_nbsp(1:3), 1:3) && identical(climate_nbsp(character(0)), character(0)) &&
+        identical(climate_nbsp(list("r = 1")), list("r = 1")) && identical(climate_nbsp(NA), NA),
+      "climate_nbsp() keeps NA and names, changes nothing more on a second call, reads UTF-8 that is not marked as such (source() under LANG=C), and returns anything but text as it was")
+# Every card line made above, plus each weather file's setting lines and the "in context" words for
+# its temperature seasons, which carry the degree values.
+nb_extra <- character(0)
+for (k in KINDS) {
+  bk <- climate_load(file.path(data_dir, WFILE[[k]]))
+  s_k <- bk$settings$site[1]; y_k <- max(bk$seasonal$year[bk$seasonal$site == s_k])
+  t_k <- intersect(CLIMATE_WINDOWS$id[CLIMATE_WINDOWS$var == "temp_c"], names(bk$seasonal))
+  nb_extra <- c(nb_extra, bk$settings$fact, bk$settings$between[!is.na(bk$settings$between) & nzchar(bk$settings$between)],
+                unlist(lapply(t_k, function(d) climate_rank_words(bk, s_k, d, y_k))))
+}
+nb_lines <- c(ALL_LINES, nb_extra)
+STAT <- paste0("(^|[^[:alnum:]_.])[rp] = |[0-9] ", DEG_C)
+nb_has <- grepl(STAT, nb_lines, perl = TRUE, useBytes = TRUE)
+nb_page <- climate_nbsp(nb_lines)
+check(!any(grepl(NB, nb_lines, fixed = TRUE, useBytes = TRUE)) &&
+        any(grepl("(^|[^[:alnum:]_.])r = ", nb_lines, perl = TRUE, useBytes = TRUE)) &&
+        any(grepl("(^|[^[:alnum:]_.])p = ", nb_lines, perl = TRUE, useBytes = TRUE)) &&
+        any(grepl(paste0("[0-9] ", DEG_C), nb_lines, perl = TRUE, useBytes = TRUE)) &&
+        identical(bytes(gsub(NB, " ", nb_page, fixed = TRUE, useBytes = TRUE)), bytes(nb_lines)) &&
+        !any(grepl(STAT, nb_page, perl = TRUE, useBytes = TRUE)) &&
+        identical(bytes(nb_page[!nb_has]), bytes(nb_lines[!nb_has])) &&
+        identical(bytes(climate_nbsp(nb_page)), bytes(nb_page)),
+      sprintf("the card lines stay plain text, and climate_nbsp() binds every r, p and degree value in them and changes nothing else (%d lines, %d with a statistic or a degree value)",
+              length(nb_lines), sum(nb_has)))
+nb_why <- c(P$reason, P$waiting_for, P$basis, P$source_label)
+check(!any(grepl(STAT, nb_why, perl = TRUE, useBytes = TRUE)) && identical(bytes(climate_nbsp(nb_why)), bytes(nb_why)),
+      "no reason, wait, basis or source in the table holds an r, a p or a degree value, so the line under \"Why this driver\" needs no climate_nbsp() call (see SYNC.md)")
 
 if (STAGING && length(skipped)) stop(sprintf("FAIL: %d checks skipped in the staging folder", length(skipped)), call. = FALSE)
 cat(sprintf("\nAll %d climate checks passed%s.\n", passed,
