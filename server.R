@@ -522,15 +522,17 @@ server <- function(input, output, session) {
         plotlyOutput("climScatter", height = "320px"),
         tags$p(class = "clim-note",
           if (nrow(cp$m) < 6) sprintf("%d of 6 %s so far.", nrow(cp$m), if (cp$L$lag == 0L) "years" else "year-pairs")
-          else if (cp$L$lag == 1L) "Each point is one trapping year, labelled with that year and set against the season the year before. Catch rate is captures per 100 trap-nights above or below what is usual for the months trapped. The dashed line is a straight-line fit."
-          else "Each point is one trapping year. Catch rate is captures per 100 trap-nights above or below what is usual for the months trapped. The dashed line is a straight-line fit."),
+          else if (cp$L$lag == 1L) "Each point is one trapping year, labelled with that year and set against the season the year before. Catch rate is captures per 100 trap-nights above or below what is usual for the months trapped. A calendar month trapped in only one year at a site is left out, because there is no usual level to compare it with. The dashed line is a straight-line fit."
+          else "Each point is one trapping year. Catch rate is captures per 100 trap-nights above or below what is usual for the months trapped. A calendar month trapped in only one year at a site is left out, because there is no usual level to compare it with. The dashed line is a straight-line fit."),
         context),
       if (!is.null(tab)) tagList(
         tags$p(class = "clim-note", tags$b("Every driver tried on this card. "),
                "Only the expected main driver can be called supported; the others can say no more than suggestive. ",
                "The corrected p counts all of them."),
         div(class = "clim-table-wrap", tab)),
-      if (!is.null(thin) && nrow(thin)) tags$p(class = "clim-note", tags$b("Years left out for thin sampling. "),
+      # a year is left out when its effort is below the floor or when too few of
+      # its months have another year to compare with (the feed's index row)
+      if (!is.null(thin) && nrow(thin)) tags$p(class = "clim-note", tags$b("Years left out. "),
         paste0(paste(sprintf("%d (%s)", thin$year, sub("^thin: ", "", thin$note)), collapse = "; "), ".")),
       tags$p(class = "clim-note", tags$b("Where the weather comes from. "),
         HTML(sprintf(paste0("Seasonal rain and temperature are from <a href='%s' target='_blank' rel='noopener'>Daymet v4 R1</a>, ",

@@ -12,8 +12,10 @@
 #      loads and has > 0 rows (these drive the map, the search tab, and ranges);
 #      data/annual_signals.rds (the Atlas feed) loads, meets contract
 #      neon-annual-signals-v1 (plain data.frame, nine typed columns, note never
-#      NA, its six attributes), has two signals, one row per site-year-signal
-#      and a filled value and effort.
+#      NA, its six attributes), has two signals, one row per site-year-signal,
+#      effort on every row and a value on every row except a month-adjusted
+#      index with no calendar month to compare (thin, and its note says so; the
+#      years are recomputed from trapStatus in section 1).
 #   3. manifest.json — parses as JSON; every runtime file exists and its committed
 #      checksum matches the current byte stream; R, repository snapshot, runtime
 #      roots, geospatial closure, and forbidden live-only packages match policy.
@@ -98,6 +100,12 @@ if (length(missing_sites) || length(extra_sites)) {
 SCHEMA2_COLS <- c("gridCompletion", "samplingImpractical", "eventID")
 EMAIL_RE <- "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}"
 bundle_max_date <- c(); bundle_schema2 <- c(); email_hits <- c(); grid_tokens <- character()
+# Oracle for the month-adjusted index (checked against the Atlas feed in section
+# 2): the years a site trapped only in calendar months that no other year there
+# trapped, from the raw rows. A plot-month is trapped when a row has a trap set
+# (trapStatus 2 to 6; 1 is "trap not set").
+TRAP_SET_CODES <- c("2", "3", "4", "5", "6")
+no_compare_years <- list()
 {
   loaded_ok <- 0L; with_rows <- 0L; schema_ok <- 0L
   for (f in site_files) {
@@ -112,6 +120,15 @@ bundle_max_date <- c(); bundle_schema2 <- c(); email_hits <- c(); grid_tokens <-
       if ("collectDate" %in% names(obj)) {
         ds <- suppressWarnings(as.Date(substr(as.character(obj$collectDate), 1, 10)))
         bundle_max_date[code] <- if (any(!is.na(ds))) as.character(max(ds, na.rm = TRUE)) else NA_character_
+      }
+      if (all(c("collectDate", "plotID", "trapStatus") %in% names(obj))) {
+        ym <- substr(as.character(obj$collectDate), 1L, 7L)
+        set <- substr(trimws(as.character(obj$trapStatus)), 1L, 1L) %in% TRAP_SET_CODES &
+          !is.na(obj$plotID) & grepl("^[0-9]{4}-[0-9]{2}$", ym)
+        tm <- unique(data.frame(y = substr(ym[set], 1L, 4L), m = substr(ym[set], 6L, 7L)))
+        yrs_in_month <- tapply(tm$y, tm$m, function(v) length(unique(v)))
+        compared <- tapply(yrs_in_month[tm$m] >= 2L, tm$y, any)
+        no_compare_years[[code]] <- sort(as.integer(names(compared)[!compared]))
       }
       bundle_schema2[code] <- sum(SCHEMA2_COLS %in% names(obj))
       if ("gridCompletion" %in% names(obj))
@@ -200,19 +217,45 @@ if (!file.exists("data/annual_signals.rds")) {
            sprintf("Atlas feed meets contract neon-annual-signals-v1: plain data.frame, typed columns, note never NA, one unit per signal, %s, data through %s",
                    at$release %||% "no release", at$data_through %||% "unknown"))
     key <- paste(sg$site, sg$year, sg$signal)
+    # The pooled rate has a value in every row. The month-adjusted index has none
+    # in a year trapped only in calendar months no other year covers: that row is
+    # thin and says so. A pooled row is thin for effort ("effort floor"); an index
+    # row for effort, or for too few months another year also covers.
+    is_idx <- sg$signal == "mammal_cpue"
+    no_idx <- is_idx & is.na(sg$value)
+    thin_why <- !is.na(sg$note) & (grepl("effort floor", sg$note, fixed = TRUE) |
+      (is_idx & grepl("another year also covers", sg$note, fixed = TRUE)) |
+      (no_idx & grepl("no other year covers", sg$note, fixed = TRUE)))
     expect(identical(names(sg), SIGNAL_COLS) && nrow(sg) > 0L &&
              setequal(unique(sg$signal), SIGNALS) && !anyDuplicated(key) &&
              all(sg$site %in% EXPECTED_SITES) &&
-             !anyNA(sg$value) && all(is.finite(sg$value)) &&
+             all(is.finite(sg$value[!no_idx])) && !any(is.nan(sg$value)) &&
+             all(sg$thin[no_idx]) && all(grepl("no other year covers", sg$note[no_idx], fixed = TRUE)) &&
              all(is.finite(sg$effort) & sg$effort > 0) && all(sg$effort_unit == "trap-nights") &&
-             is.logical(sg$thin) && !anyNA(sg$thin) &&
-             all(!sg$thin | (!is.na(sg$note) & grepl("effort floor", sg$note, fixed = TRUE))),
-           sprintf("Atlas feed data/annual_signals.rds: %d rows, %d sites, the nine columns, both signals, filled values, a reason on every thin row",
-                   nrow(sg), length(unique(sg$site))))
+             is.logical(sg$thin) && !anyNA(sg$thin) && all(!sg$thin | thin_why),
+           sprintf("Atlas feed data/annual_signals.rds: %d rows, %d sites, the nine columns, both signals, a value on every row but %d index rows that say no other year covers their months, a reason on every thin row",
+                   nrow(sg), length(unique(sg$site)), sum(no_idx)))
     # both signals cover the same site-years
     a <- sort(key[sg$signal == SIGNALS[1]]); b <- sort(key[sg$signal == SIGNALS[2]])
     expect(identical(sub(" [^ ]+$", "", a), sub(" [^ ]+$", "", b)),
            "Atlas feed: mammal_cpue and mammal_cpue_pooled cover the same site-years")
+    # a year below the effort floor is thin on its index row too
+    sy <- paste(sg$site, sg$year)
+    eff_thin <- sy[!is_idx & sg$thin]
+    expect(all(eff_thin %in% sy[is_idx & sg$thin]),
+           sprintf("Atlas feed: the %d site-years below the effort floor are thin on their index rows too (%d thin index rows)",
+                   length(eff_thin), sum(is_idx & sg$thin)))
+    # the index has no value in exactly the years the raw rows say no other year
+    # can be compared with (section 1's oracle, from trapStatus)
+    if (length(no_compare_years)) {
+      want <- sort(as.character(unlist(lapply(names(no_compare_years), function(s)
+        if (length(no_compare_years[[s]])) paste(s, no_compare_years[[s]])))))
+      got <- sort(sy[no_idx])
+      expect(identical(want, got),
+             sprintf("Atlas feed mammal_cpue: no value in exactly the %d site-years trapped only in calendar months no other year covers (oracle from trapStatus: %s; feed: %s)",
+                     length(want), if (length(want)) paste(want, collapse = ", ") else "none",
+                     if (length(got)) paste(got, collapse = ", ") else "none"))
+    }
   }
 }
 

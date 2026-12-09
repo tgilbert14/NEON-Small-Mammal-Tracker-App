@@ -2490,6 +2490,25 @@ env_climatology <- function(env, layer, lag = 0) {
   clim[, c("mon", "value")]
 }
 
+# Which trapped points have a calendar month to compare with. The yearly catch
+# index (annual_cpue_index(), R/seasonal_env.R) measures a plot-month against
+# the site's usual level for its calendar month. A calendar month trapped in
+# only one year at a site has no other year to set that level, so its
+# difference from it is zero by construction, not by anything the animals did.
+# A point counts only when its calendar month was trapped in at least
+# `min_years` different years. `year` and `month` give one entry per trapped
+# point; TRUE where the point's calendar month has a comparison, FALSE
+# otherwise (and for NA).
+month_has_comparison <- function(year, month, min_years = 2L) {
+  year <- suppressWarnings(as.integer(year)); month <- suppressWarnings(as.integer(month))
+  out <- rep(FALSE, length(month))
+  ok <- !is.na(year) & !is.na(month)
+  if (!any(ok)) return(out)
+  n_years <- tapply(year[ok], month[ok], function(y) length(unique(y)))
+  out[ok] <- as.integer(n_years[as.character(month[ok])]) >= min_years
+  out
+}
+
 # Scan lags 0..max_lag for the strongest correlation between this site's monthly
 # catch-per-effort and a (lagged) environmental driver. Returns the best lag and
 # Pearson r — the quantitative backbone of the "rain pulse leads the boom" story.

@@ -12,15 +12,21 @@
 #                       plot-month's captures per 100 trap-nights minus the
 #                       site's mean for that calendar month, averaged over the
 #                       year, so a year that trapped different months is not
-#                       read as a different year. The month-adjusted index the
-#                       app's seasonal card uses.
+#                       read as a different year. A calendar month trapped in
+#                       only one year at a site is left out, because there is
+#                       no usual level to compare it with; a year with no other
+#                       month has no value (NA). The month-adjusted index the
+#                       app's climate driver card uses.
 #   mammal_cpue_pooled  captures per 100 trap-nights pooled over the year.
-# effort = that year's trap-nights (clean_mam()'s trap_effort). thin = TRUE for
-# a site-year below the effort floor (fewer than EFFORT_FLOOR_MONTHS trapped
-# months or under EFFORT_FLOOR_TN trap-nights); value stays filled and note says
-# why. note also names a design change that starts that year (SAMPLING_NOTES,
-# or a grid-size break measured with grid_design_breaks()), and is "" when
-# there is nothing to say. A year with no trapped night has no row.
+# effort = that year's trap-nights (clean_mam()'s trap_effort), on both rows.
+# The pooled row is thin for a site-year below the effort floor (fewer than
+# EFFORT_FLOOR_MONTHS trapped months or under EFFORT_FLOOR_TN trap-nights); the
+# index row is thin also when fewer than EFFORT_FLOOR_MONTHS of its months, or
+# under EFFORT_FLOOR_TN of its trap-nights, have another year to compare with.
+# A value stays filled unless it is undefined, and note says why a row is thin.
+# note also names a design change that starts that year (SAMPLING_NOTES, or a
+# grid-size break measured with grid_design_breaks()), and is "" when there is
+# nothing to say. A year with no trapped night has no row.
 #
 # The file meets contract neon-annual-signals-v1 (R/sampling_notes.R): a plain
 # data.frame, the nine typed columns, value and effort rounded to 6 places, and
@@ -75,7 +81,9 @@ if (length(bad))
   stop("the Atlas feed breaks contract ", ANNUAL_SIGNALS_CONTRACT, ": ", paste(bad, collapse = "; "))
 saveRDS(sig, OUT, compress = "xz")
 
-cat(sprintf("Wrote %s: %d rows, %d sites, years %d-%d, %d thin site-years.\n",
+cat(sprintf("Wrote %s: %d rows, %d sites, years %d-%d, %d site-years below the effort floor, %d thin index rows (%d with no index).\n",
             OUT, nrow(sig), length(unique(sig$site)), min(sig$year), max(sig$year),
-            sum(sig$thin & sig$signal == "mammal_cpue")))
+            sum(sig$thin & sig$signal == "mammal_cpue_pooled"),
+            sum(sig$thin & sig$signal == "mammal_cpue"),
+            sum(is.na(sig$value) & sig$signal == "mammal_cpue")))
 print(as.data.frame(sig[sig$site == "SRER", c("year", "signal", "value", "effort", "thin")]), digits = 4)
