@@ -625,6 +625,26 @@ check(abs(ep$r_obs - stats::cor(ds(yv), ds(xv))) < 1e-12 && ep$r_obs != round(ep
         is.finite(ep$p) && identical(.Random.seed, st),
       "env_corr_pvalue compares the null with the unrounded observed r and restores the RNG")
 
+# The monthly scan leaves out a month whose calendar month no other year
+# trapped (2026-12-09): 23 trapped months, December in 2016 only. Its
+# deseasonalized catch is 0 by construction, so it is not a matched month:
+# 22 are. Fails on 2ebff84 (23 matched).
+sm_dates <- c(sprintf("2016-%02d-01", 1:12), sprintf("2017-%02d-01", 1:11))
+sm_caught <- c(1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0)
+sm_d <- clean_mam(sf_raw(sm_dates, ifelse(sm_caught == 1, sprintf("T%02d", seq_along(sm_dates)), NA),
+                         coord = sprintf("A%d", ((seq_along(sm_dates) - 1) %% 10) + 1)))
+sm_d$trap_effort[] <- 1
+sm_env <- data.frame(date = seq(as.Date("2016-01-01"), by = "month", length.out = 24),
+                     precip_mm = c(10, 30, 20, 50, 40, 70, 60, 90, 80, 110, 100, 130,
+                                   25, 15, 45, 35, 65, 55, 85, 75, 105, 95, 125, 115))
+for (nm in setdiff(vapply(ENV_LAYERS, `[[`, "", "col"), "precip_mm")) sm_env[[nm]] <- NA_real_
+sm_sc <- env_corr_scan(sm_d, sm_env, "precip", max_lag = 0)
+sm_pv <- env_corr_pvalue(sm_d, sm_env, max_lag = 0, nperm = 20, min_months = 100)
+check(nrow(.mam_cpue_series(sm_d)) == 23L && !is.null(sm_sc) && sm_sc$n == 22L &&
+        !is.null(sm_pv) && sm_pv$n_months == 22L && sm_pv$n_match == 22L,
+      sprintf("the monthly scan leaves out a calendar month trapped in one year only: %s of 23 months matched",
+              if (is.null(sm_sc)) "none" else sm_sc$n))
+
 # item 9: month-adjusted annual index
 ai_d <- clean_mam(sf_raw(c("2020-05-01", "2020-06-01", "2021-05-01", "2021-05-01"),
                          c("Y1", NA, "Y2", "Y3"),

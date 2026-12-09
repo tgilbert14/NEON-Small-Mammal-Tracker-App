@@ -4240,7 +4240,7 @@ server <- function(input, output, session) {
           tags$li(tags$b("Rarity"), ": a playful tier from total captures; it tracks trappability & residency, not ecological rarity."))),
       div(class = "about-card",
         h4(bs_icon("graph-up-arrow"), " Environmental drivers"),
-        p("On the Population tab you can overlay a co-located NEON product, such as precipitation, air temperature, or plant flowering / green-up / fruiting, and the app reports which driver this population tracks best: a ", tags$b("deseasonalized Pearson correlation"), " scanned across 0–12-month lags, so the signal is year-to-year anomalies, not a shared summer peak."),
+        p("On the Population tab you can overlay a co-located NEON product, such as precipitation, air temperature, or plant flowering / green-up / fruiting, and the app reports which driver this population tracks best: a ", tags$b("deseasonalized Pearson correlation"), " scanned across 0–12-month lags, so the signal is year-to-year anomalies, not a shared summer peak. A calendar month trapped in only one year at a site is left out, because there is no usual level to compare it with."),
         p("The ", tags$b("r"), " value runs −1…+1 (strength + direction); it is ", tags$b("not"), " the percentage of the population explained. Square it (r²) for that. Driver colours are made to read naturally and colour-blind-safe: warm for a positive temperature link, cool for an inverse one; green vs. brown for vegetation."),
         p(class = "caveat", bs_icon("exclamation-triangle"), " Correlation, not cause: drivers co-vary, and scanning many lags can flag a match by chance, so read it as a lead to investigate.")),
       div(class = "about-card",
