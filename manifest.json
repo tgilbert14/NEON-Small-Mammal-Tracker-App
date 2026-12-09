@@ -3428,7 +3428,7 @@
       "checksum": "18e3034b708fb903959ffcfeeb1e746a"
     },
     "ui.R": {
-      "checksum": "399ff9ecaee95f67a0e8cecb8ab1b180"
+      "checksum": "5c9593f2491e4babc3bcd7d6345665b3"
     },
     "www/app.js": {
       "checksum": "6a5a9dbd08a4a94757c555d3f2b1daea"
@@ -3444,6 +3444,9 @@
     },
     "www/confirm.js": {
       "checksum": "1322c9f6e528fbe9c586cf9128688d6c"
+    },
+    "www/dialog-focus.js": {
+      "checksum": "8f62d373fa194fc91c31a124a2ef33ed"
     },
     "www/pincards.js": {
       "checksum": "355c00ee4b44b8b1744a52613ccd283d"

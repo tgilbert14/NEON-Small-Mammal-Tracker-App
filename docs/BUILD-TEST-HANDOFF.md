@@ -2147,5 +2147,6 @@ Driver implication, and next action.
   `scripts/measure_science_finish.R` calls `seasonal_driver_links()`, which `2ebff84` no longer has.
 - **Driver implication:** DRIVER BYTE CHANGE: `data/annual_signals.rds` (neon-annual-signals-v1; index
   rows only). The Atlas takes it in its own sync; not touched here.
+- **Dialog focus (the last commit):** `www/dialog-focus.js`, the shared block version 4 (md5 `8f62d373fa194fc91c31a124a2ef33ed`), loaded in the `ui.R` head right after `www/pincards.js` with the same `asset_url()` cache-buster; `ci/phone.mjs` and `ci/README.md` are the suite template's, the openers are in `ci/app.conf`, and the Compare chain is `scripts/check_dialog_chain.mjs`.
 - **Next action:** the lead reviews the numbers and the open items on the draft pull request; a person
   merges when no refresh run is in progress.

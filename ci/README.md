@@ -96,15 +96,22 @@ settings are in `ci/app.conf`:
 | `PHONE_BAND` | the band that names the loaded site (default `#heroStats`) |
 | `PHONE_CHANGE` | what brings a map picker back (default `#changeSite`) |
 | `PHONE_ENV` | `NAME=value` pairs the app starts with, for example `SMT_LIVE=0` |
+| `DIALOG_OPENERS` | controls that open a dialog, as CSS selectors; `<tab value>@<selector>` shows that tab first |
 
 The app runs on `BOOT_PORT` + 1 (or `PHONE_PORT`) from its bundles alone: `NEON_TOKEN` is removed
 and outside requests are refused.
+
+With `DIALOG_OPENERS` set, it also checks that keyboard focus goes back to the control that opened a
+dialog (`www/dialog-focus.js`, the same file in every app). At 1440 px each opener is focused, Enter
+opens its dialog, and focus must be on the opener again after Escape and after the dialog's Close
+button; one Tab from there must reach the next control, not the top of the page. At 390 px the first
+opener gets the Escape pass once.
 
 ## Settings
 
 | File | What it holds |
 | --- | --- |
-| `ci/app.conf` | R version, package snapshot, the files Connect publishes, the app's URLs, the phone check's sites |
+| `ci/app.conf` | R version, package snapshot, the files Connect publishes, the app's URLs, the phone check's sites and dialog openers |
 | `ci/packages.txt` | the R packages CI installs |
 | `ci/test.sh` | this app's tests |
 | `ci/live.sh` | how to tell that Connect serves a given commit |
