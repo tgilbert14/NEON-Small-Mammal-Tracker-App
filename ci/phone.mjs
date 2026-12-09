@@ -12,6 +12,17 @@
 //     PHONE_CHANGE  what brings a map picker back (default #changeSite)
 //     PHONE_ENV     NAME=value pairs for the app, e.g. SMT_LIVE=0
 //     PHONE_PORT    the app's port (default BOOT_PORT + 1)
+//     DIALOG_OPENERS  controls that open a dialog, space separated CSS selectors; write
+//                   "<tab value>@<selector>" when the control sits on a tab that must be shown
+//                   first (a tab inside a menu works too). Unset, nothing below about dialogs runs.
+//
+// With DIALOG_OPENERS it also checks that keyboard focus goes back to the control that
+// opened a dialog (www/dialog-focus.js, the same file in every app): at 1440 px, on ?site=
+// the first site, each opener is focused, Enter opens its dialog, Escape closes it and focus
+// must be on the opener again; then the same with the dialog's own Close button, and one Tab
+// must go on to the next control after the opener, not to the top of the page. At 390 px
+// the first opener gets the Escape pass once, after the switch. A console error while a
+// dialog opens or closes fails it too.
 //
 // Exit 0 with one line, and nothing checked, when Playwright cannot be imported,
 // Chromium does not start or ci/app.conf has no PHONE_SITES. Playwright is found
@@ -51,6 +62,10 @@ if (sites.length !== 2 || !["map", "select"].includes(kind) || !picker) {
 const [A, B] = sites;
 const band = setting("PHONE_BAND", "#heroStats");
 const change = setting("PHONE_CHANGE", "#changeSite");
+const openers = setting("DIALOG_OPENERS", "").split(/\s+/).filter(Boolean).map((s) => {
+  const i = s.indexOf("@");
+  return i > 0 ? { tab: s.slice(0, i), sel: s.slice(i + 1) } : { tab: "", sel: s };
+});
 const port = Number(setting("PHONE_PORT", Number(process.env.BOOT_PORT || 7461) + 1));
 const base = `http://127.0.0.1:${port}`;
 
@@ -83,6 +98,7 @@ const app = spawn(process.env.RSCRIPT || "Rscript",
 const problems = [];
 const errors = [];
 let result = "";
+let dialogs = "";
 try {
   for (let t0 = Date.now(); !(await listening(port)); await sleep(250)) {
     if (app.exitCode !== null) throw new Error(`the app stopped while it was starting (log: ${logPath})`);
@@ -93,11 +109,11 @@ try {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e.message)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  const idle = () => page.waitForFunction(() => !document.documentElement.classList.contains("shiny-busy"), null, { timeout: 30000 }).catch(() => {});
+  const idle = (pg = page) => pg.waitForFunction(() => !document.documentElement.classList.contains("shiny-busy"), null, { timeout: 30000 }).catch(() => {});
   // ms until the band is on screen and names the site, or null after `limit`
-  const named = async (code, limit) => {
+  const named = async (code, limit, pg = page) => {
     for (const t0 = Date.now(); Date.now() - t0 < limit; await sleep(100)) {
-      const s = await page.evaluate(bandState, band).catch(() => null);
+      const s = await pg.evaluate(bandState, band).catch(() => null);
       if (s && s.shown && s.text.includes(code)) return Date.now() - t0;
     }
     return null;
@@ -137,7 +153,35 @@ try {
   await sleep(1000);
   if (ms === null) problems.push(`after the switch to ${B}, ${band} does not name ${B} within 30 s; it shows: ${await bandText()}`);
   result = ms === null ? "" : `the band named ${B} ${ms} ms after Explore`;
+  const n0 = problems.length;
+  if (openers.length) {
+    const p = await dialogPass(page, openers[0], "Escape", "390 px");
+    if (p) problems.push(p);
+  }
   await ctx.close();
+
+  if (openers.length) {
+    const desk = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await desk.route(/neonscience\.org/i, (r) => r.abort());
+    const dp = await desk.newPage();
+    dp.on("pageerror", (e) => errors.push(String(e.message)));
+    dp.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await dp.goto(`${base}/?site=${A}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    if ((await named(A, 60000, dp)) === null) throw new Error(`at 1440 px, ?site=${A} did not show ${A} in ${band} within 60 s`);
+    await idle(dp);
+    await sleep(1500);
+    await dismissModals(dp);
+    for (const o of openers) {
+      for (const how of ["Escape", "Close"]) {
+        const p = await dialogPass(dp, o, how, "1440 px");
+        if (p) problems.push(p);
+      }
+      const t = await tabPass(dp, o, "1440 px");
+      if (t) problems.push(t);
+    }
+    await desk.close();
+    if (problems.length === n0) dialogs = `; focus went back to ${openers.map((o) => o.sel).join(", ")} after Escape and Close at 1440 px and to ${openers[0].sel} at 390 px`;
+  }
 } catch (e) {
   problems.push(String(e.message).split("\n")[0]);
 } finally {
@@ -156,7 +200,7 @@ if (problems.length) {
   console.error(`  app log: ${logPath}`);
   process.exit(1);
 }
-console.log(`phone ok: ?site=${A}, then ${B} through the picker, at 390 px; ${result}; no update refused${errors.length ? ` (${errors.length} other console errors)` : ""}`);
+console.log(`phone ok: ?site=${A}, then ${B} through the picker, at 390 px; ${result}${dialogs}; no update refused${errors.length ? ` (${errors.length} other console errors)` : ""}`);
 
 // A first visit can open a welcome dialog over the picker: press its own button
 // (Start, Got it, Close...), else Escape.
@@ -177,6 +221,87 @@ async function dismissModals(page) {
     if (!pressed) await page.keyboard.press("Escape");
     await page.waitForTimeout(700);
   }
+}
+
+// One keyboard open and close of the dialog an opener shows: focus the opener, Enter, then
+// Escape or the Close button in the dialog's footer. "" when focus is back on the opener.
+async function dialogPass(pg, o, how, where) {
+  const at = `dialog focus at ${where}, ${o.sel}, ${how === "Escape" ? "Escape" : "Close button"}`;
+  if (o.tab) await showTab(pg, o);
+  const opener = pg.locator(o.sel).first();
+  try { await opener.waitFor({ state: "visible", timeout: 30000 }); }
+  catch { return `${at}: ${o.sel} is not on screen${o.tab ? ` with the ${o.tab} tab shown` : ""}`; }
+  await opener.scrollIntoViewIfNeeded().catch(() => {});
+  await opener.focus();
+  const e0 = errors.length;
+  await pg.keyboard.press("Enter");
+  try { await pg.waitForSelector(".modal.show", { timeout: 15000 }); }
+  catch { return `${at}: Enter on ${o.sel} opened no dialog within 15 s`; }
+  // shown: Bootstrap has moved focus into the dialog
+  await pg.waitForFunction(() => { const m = document.querySelector(".modal.show"); return !!m && m.contains(document.activeElement); }, null, { timeout: 5000 }).catch(() => {});
+  if (how === "Escape") await pg.keyboard.press("Escape");
+  else {
+    const close = pg.locator('.modal.show .modal-footer [data-bs-dismiss="modal"], .modal.show .modal-footer [data-dismiss="modal"]').first();
+    if (!(await close.count())) return `${at}: the dialog has no Close button in its footer`;
+    await close.focus();
+    await pg.keyboard.press("Enter");
+  }
+  try { await pg.waitForFunction(() => !document.querySelector(".modal.show, .modal-backdrop"), null, { timeout: 15000 }); }
+  catch { return `${at}: the dialog did not close`; }
+  // the shared block gives focus back on the tick after Bootstrap's hidden event
+  await pg.waitForFunction(() => !!document.activeElement && document.activeElement !== document.body, null, { timeout: 2000 }).catch(() => {});
+  const s = await pg.evaluate(focusState, o.sel);
+  const errs = errors.slice(e0);
+  if (errs.length) return `${at}: console error while the dialog opened or closed: ${errs[0].replace(/\s+/g, " ").slice(0, 200)}`;
+  return s.onOpener ? "" : `${at}: focus is on ${s.active}, not on ${o.sel}`;
+}
+
+// After the Close pass: one Tab must reach the next control after the opener.
+async function tabPass(pg, o, where) {
+  await pg.keyboard.press("Tab");
+  const s = await pg.evaluate(nextState, o.sel);
+  return s.ok ? "" : `dialog focus at ${where}, ${o.sel}, Tab after the dialog closed: ${s.why}`;
+}
+
+// Show the tab an opener sits on (a tab link with that data-value), until the opener is on screen.
+// A tab link inside a closed menu cannot be clicked, so that tab is shown through Bootstrap.
+async function showTab(pg, o) {
+  const sel = `[data-bs-toggle="tab"][data-value="${o.tab}"], [data-toggle="tab"][data-value="${o.tab}"]`;
+  const link = pg.locator(sel).first();
+  for (let i = 0; i < 3; i++) {
+    if (await link.isVisible().catch(() => false)) await link.click({ timeout: 10000 }).catch(() => {});
+    else await pg.evaluate((s) => {
+      const l = document.querySelector(s);
+      if (!l) return;
+      if (window.bootstrap && window.bootstrap.Tab) window.bootstrap.Tab.getOrCreateInstance(l).show();
+      else if (window.jQuery) window.jQuery(l).tab("show");
+    }, sel).catch(() => {});
+    if (await pg.locator(o.sel).first().waitFor({ state: "visible", timeout: 10000 }).then(() => true, () => false)) return;
+  }
+}
+
+// In the page: is focus on the opener, and where is it.
+function focusState(sel) {
+  const d = (e) => !e ? "nothing" : e === document.body ? "BODY"
+    : `${e.tagName}${e.id ? "#" + e.id : ""}${(e.textContent || "").trim() ? ` "${e.textContent.replace(/\s+/g, " ").trim().slice(0, 40)}"` : ""}`;
+  const a = document.activeElement, o = document.querySelector(sel);
+  return { onOpener: !!o && a === o, active: d(a) };
+}
+
+// In the page: focus follows the opener and no visible control sits between them.
+function nextState(sel) {
+  const d = (e) => !e ? "nothing" : e === document.body ? "BODY"
+    : `${e.tagName}${e.id ? "#" + e.id : ""}${(e.textContent || "").trim() ? ` "${e.textContent.replace(/\s+/g, " ").trim().slice(0, 40)}"` : ""}`;
+  const o = document.querySelector(sel), a = document.activeElement;
+  if (!o) return { ok: false, why: `${sel} is no longer on the page` };
+  if (!a || a === document.body || a === o) return { ok: false, why: `focus is on ${d(a)}` };
+  if (o.contains(a) || !(o.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING))
+    return { ok: false, why: `one Tab went to ${d(a)}, which comes before ${sel}` };
+  const shown = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden" && !e.closest("[inert]");
+  const skipped = Array.from(document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]'))
+    .find((e) => e !== a && !o.contains(e) && !e.contains(a) && !e.disabled && e.tabIndex >= 0 && shown(e) &&
+      (o.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && (e.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+  return skipped ? { ok: false, why: `one Tab went to ${d(a)}, past ${d(skipped)}` } : { ok: true, to: d(a) };
 }
 
 // In the page: is the band there, is it on screen, and what does it say. A

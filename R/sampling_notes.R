@@ -148,9 +148,12 @@ site_grid_breaks <- function(d, index = get0("SITE_INDEX", envir = globalenv(), 
 }
 
 # Effort at one site in each calendar year, measured from the records. Months
-# and trap-nights come from annual_cpue_index(), so the floor here is the same
-# one the yearly index applies: thin = fewer than EFFORT_FLOOR_MONTHS trapped
-# months or under EFFORT_FLOOR_TN trap-nights. grids = plots trapped;
+# and trap-nights are the year's full effort, every trapped plot-month
+# (annual_cpue_index()'s n_months_all and trap_nights_all): thin = fewer than
+# EFFORT_FLOOR_MONTHS trapped months or under EFFORT_FLOOR_TN trap-nights. The
+# yearly index applies the same floor to the plot-months it compares (its own
+# `ok`), so a year can pass here and still have a thin index; the effort tables,
+# the trend and the pooled rate read this one. grids = plots trapped;
 # grid_nights and traps_per_night come from grid_night_traps().
 effort_by_year <- function(d) {
   empty <- data.frame(year = integer(), months = integer(), grids = integer(),
@@ -170,16 +173,16 @@ effort_by_year <- function(d) {
   gn <- grid_night_traps(d)
   gn$year <- as.integer(format(gn$date, "%Y"))
   out <- data.frame(
-    year = ai$year, months = ai$n_months,
+    year = ai$year, months = ai$n_months_all,
     grids = vapply(ai$year, function(y) length(unique(pm$plotID[pm$year == y])), integer(1)),
     grid_nights = vapply(ai$year, function(y) sum(gn$year == y), integer(1)),
-    trap_nights = ai$trap_nights,
+    trap_nights = ai$trap_nights_all,
     traps_per_night = vapply(ai$year, function(y) {
       v <- gn$traps[gn$year == y]; if (length(v)) stats::median(v) else NA_real_ }, numeric(1)),
     captures = vapply(ai$year, function(y) as.integer(sum(pm$cap[pm$year == y])), integer(1)),
     stringsAsFactors = FALSE)
   out$cpue <- 100 * out$captures / out$trap_nights
-  out$thin <- !ai$ok
+  out$thin <- !(out$months >= EFFORT_FLOOR_MONTHS & out$trap_nights >= EFFORT_FLOOR_TN)
   out$thin_reason <- ifelse(!out$thin, "",
     ifelse(out$months < EFFORT_FLOOR_MONTHS & out$trap_nights < EFFORT_FLOOR_TN,
       sprintf("below the effort floor: %d trapped month%s and %s trap-nights (needs %d months and %d)",
@@ -255,10 +258,11 @@ sampling_marks <- function(site, dates, breaks = NULL, gap_days = 124, data_thro
 # data/annual_signals.rds, built by scripts/build_annual_signals.R: a plain
 # data.frame with these columns in this order and of these types, one row per
 # site, year and signal, and the attributes annual_signals_attrs() sets. No NA
-# except an undefined value on a thin row whose note says why (both signals
-# here are defined for every sampled site-year, so this feed has none); note
-# is "" when empty; a true zero stays 0. No build date or time. ci/test.sh
-# rebuilds it and compares by content (scripts/check_annual_signals.R).
+# except an undefined value on a thin row whose note says why (here only the
+# month-adjusted index of a year trapped in no calendar month another year also
+# covers; the pooled rate is defined for every sampled site-year); note is ""
+# when empty; a true zero stays 0. No build date or time. ci/test.sh rebuilds it
+# and compares by content (scripts/check_annual_signals.R).
 ANNUAL_SIGNALS_CONTRACT <- "neon-annual-signals-v1"
 ANNUAL_SIGNALS_COLS <- c(site = "character", year = "integer", signal = "character",
                          value = "numeric", unit = "character", effort = "numeric",
@@ -270,8 +274,9 @@ ANNUAL_SIGNALS_TEXT <- c(
   mammal_cpue = paste0(
     "Month-adjusted catch index: each trapped plot-month's captures per 100 trap-nights ",
     "minus the site's mean for that calendar month, averaged over the year, so a year ",
-    "trapped in other months is not read as a change; axis label: ",
-    "captures/100 trap-nights vs month mean."),
+    "trapped in other months is not read as a change. A calendar month trapped in only ",
+    "one year at a site is left out, because there is no usual level to compare it with; ",
+    "axis label: captures/100 trap-nights vs month mean."),
   mammal_cpue_pooled = paste0(
     "Captures per 100 trap-nights pooled over every trap-night set in the year; ",
     "axis label: captures per 100 trap-nights."))
@@ -282,7 +287,11 @@ ANNUAL_SIGNALS_DIGITS <- 6L
 
 annual_signals_thin_rule <- function()
   sprintf(paste0("A site-year is thin when it had fewer than %d trapped months or under %s ",
-                 "trap-nights; its value is kept, and it is left out of trends and rankings."),
+                 "trap-nights; its value is kept, and it is left out of trends and rankings. ",
+                 "The month-adjusted index (mammal_cpue) counts only calendar months that another ",
+                 "year at the site also trapped: its row is also thin when it has fewer than %d ",
+                 "such months or under %s trap-nights in them, and it has no value when it has none."),
+          EFFORT_FLOOR_MONTHS, format(EFFORT_FLOOR_TN, big.mark = ","),
           EFFORT_FLOOR_MONTHS, format(EFFORT_FLOOR_TN, big.mark = ","))
 
 annual_signals_empty <- function()
@@ -347,42 +356,77 @@ annual_signals_contract_problems <- function(x) {
   p
 }
 
+# Why a year's month-adjusted index is thin, beyond the year's effort: the
+# reason on its mammal_cpue row. `ai` is annual_cpue_index() for the years of
+# `ey` (effort_by_year()), row for row. A year with no compared month has no
+# index; a year below the effort floor keeps the effort reason; a year that
+# passes the effort floor but has too few compared months or trap-nights says
+# how many it has. "" where the index is ok.
+INDEX_NO_COMPARISON_NOTE <-
+  "trapped only in months that no other year covers, so there is no usual level to compare with"
+index_thin_reason <- function(ai, ey) {
+  m <- ai$n_months; tn <- ai$trap_nights
+  short_m <- m < EFFORT_FLOOR_MONTHS; short_tn <- tn < EFFORT_FLOOR_TN
+  s <- ifelse(m == 1L, "", "s")
+  support <- ifelse(short_m & short_tn,
+    sprintf("only %d trapped month%s, with %s trap-nights, that another year also covers (needs %d months and %d trap-nights)",
+            m, s, fmt_int(tn), EFFORT_FLOOR_MONTHS, as.integer(EFFORT_FLOOR_TN)),
+    ifelse(short_m,
+      sprintf("only %d trapped month%s that another year also covers (needs %d)", m, s, EFFORT_FLOOR_MONTHS),
+      sprintf("only %s trap-nights in months that another year also covers (needs %d)",
+              fmt_int(tn), as.integer(EFFORT_FLOOR_TN))))
+  ifelse(ai$ok %in% TRUE, "",
+    ifelse(m == 0L, INDEX_NO_COMPARISON_NOTE,
+      ifelse(ey$thin, ey$thin_reason, support)))
+}
+
 # The Atlas feed for one site: one row per year and signal, long format.
 #   mammal_cpue         annual_cpue_index()$value, the month-adjusted yearly
-#                       index (each plot-month's captures per 100 trap-nights
-#                       minus the site's mean for that calendar month, averaged
-#                       over the year)
+#                       index (each compared plot-month's captures per 100
+#                       trap-nights minus the site's mean for that calendar
+#                       month, averaged over the year); NA in a year trapped
+#                       only in calendar months no other year covers
 #   mammal_cpue_pooled  captures per 100 trap-nights over the year
-# effort = trap-nights that year. thin = below the effort floor (value stays
-# filled), with the reason in note; note also names a documented or measured
-# design change that starts that year, and a documented gap when the year is
-# thin; "" when there is nothing to say. Years without a trapped night have no
-# row. Values are rounded to ANNUAL_SIGNALS_DIGITS places.
+# effort = trap-nights that year, on both rows. The two rows of a year can
+# differ in thin and note. The pooled row: thin = the year's effort is below the
+# floor (effort_by_year()), with the reason in note. The index row: thin = the
+# index's own support is below the floor (annual_cpue_index()'s ok: 3 compared
+# months and 300 trap-nights in them), with index_thin_reason() in note; a year
+# below the effort floor is always thin here too. note also names a documented
+# or measured design change that starts that year, and a documented gap when the
+# row is thin; "" when there is nothing to say. Years without a trapped night
+# have no row. Values are rounded to ANNUAL_SIGNALS_DIGITS places.
 annual_signals <- function(d, site = mode_chr(d$siteID), breaks = NULL) {
   cols <- names(ANNUAL_SIGNALS_COLS)
   ey <- effort_by_year(d)
   ey <- ey[ey$trap_nights > 0, , drop = FALSE]
   if (!nrow(ey)) return(annual_signals_empty())
   ai <- annual_cpue_index(d, min_months = EFFORT_FLOOR_MONTHS, min_trap_nights = EFFORT_FLOOR_TN)
+  ai <- ai[match(ey$year, ai$year), , drop = FALSE]
   if (is.null(breaks)) breaks <- grid_design_breaks(d)
   nt <- sampling_notes_for(site, breaks = breaks)
-  yr_note <- vapply(seq_len(nrow(ey)), function(i) {
-    y <- ey$year[i]
+  year_note <- function(y, thin, reason) {
     des <- nt$label[nt$kind == "design" & as.integer(format(nt$start, "%Y")) == y]
-    gap <- if (ey$thin[i]) nt$label[nt$kind == "gap" & as.integer(format(nt$start, "%Y")) <= y &
-                                      (is.na(nt$end) | as.integer(format(nt$end, "%Y")) >= y)] else character(0)
-    parts <- c(if (ey$thin[i]) ey$thin_reason[i], des, gap)
+    gap <- if (thin) nt$label[nt$kind == "gap" & as.integer(format(nt$start, "%Y")) <= y &
+                                (is.na(nt$end) | as.integer(format(nt$end, "%Y")) >= y)] else character(0)
+    parts <- c(if (thin) reason, des, gap)
     if (length(parts)) paste(parts, collapse = "; ") else ""
-  }, character(1))
+  }
+  pooled_note <- vapply(seq_len(nrow(ey)), function(i)
+    year_note(ey$year[i], ey$thin[i], ey$thin_reason[i]), character(1))
+  idx_thin <- !(ai$ok %in% TRUE)
+  idx_reason <- index_thin_reason(ai, ey)
+  idx_note <- vapply(seq_len(nrow(ey)), function(i)
+    year_note(ey$year[i], idx_thin[i], idx_reason[i]), character(1))
   base <- data.frame(site = as.character(site), year = as.integer(ey$year),
                      effort = round(as.numeric(ey$trap_nights), ANNUAL_SIGNALS_DIGITS),
-                     effort_unit = "trap-nights",
-                     thin = as.logical(ey$thin), note = yr_note, stringsAsFactors = FALSE)
-  idx <- ai$value[match(ey$year, ai$year)]
+                     effort_unit = "trap-nights", stringsAsFactors = FALSE)
   out <- rbind(
-    data.frame(base, signal = "mammal_cpue", value = round(idx, ANNUAL_SIGNALS_DIGITS),
+    data.frame(base, thin = idx_thin, note = idx_note, signal = "mammal_cpue",
+               value = round(ai$value, ANNUAL_SIGNALS_DIGITS),
                unit = ANNUAL_SIGNALS_UNITS[["mammal_cpue"]], stringsAsFactors = FALSE),
-    data.frame(base, signal = "mammal_cpue_pooled", value = round(ey$cpue, ANNUAL_SIGNALS_DIGITS),
+    data.frame(base, thin = as.logical(ey$thin), note = pooled_note, signal = "mammal_cpue_pooled",
+               value = round(ey$cpue, ANNUAL_SIGNALS_DIGITS),
                unit = ANNUAL_SIGNALS_UNITS[["mammal_cpue_pooled"]], stringsAsFactors = FALSE))
   out <- out[order(out$year, out$signal, method = "radix"), cols, drop = FALSE]
   rownames(out) <- NULL

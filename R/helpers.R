@@ -2490,6 +2490,27 @@ env_climatology <- function(env, layer, lag = 0) {
   clim[, c("mon", "value")]
 }
 
+# Which trapped points have a calendar month to compare with. The yearly catch
+# index (annual_cpue_index(), R/seasonal_env.R) and the monthly environment scan
+# (env_corr_scan(), env_corr_pvalue(), and env_response_points() for the
+# scatter of the same months) both measure a point against the site's
+# usual level for its calendar month. A calendar month trapped in only one year
+# at a site has no other year to set that level, so its difference from it is
+# zero by construction, not by anything the animals did. A point counts only
+# when its calendar month was trapped in at least `min_years` different years.
+# `year` and `month` give one entry per trapped point (a plot-month for the
+# index, a site-month for the scan); TRUE where the point's calendar month has
+# a comparison, FALSE otherwise (and for NA).
+month_has_comparison <- function(year, month, min_years = 2L) {
+  year <- suppressWarnings(as.integer(year)); month <- suppressWarnings(as.integer(month))
+  out <- rep(FALSE, length(month))
+  ok <- !is.na(year) & !is.na(month)
+  if (!any(ok)) return(out)
+  n_years <- tapply(year[ok], month[ok], function(y) length(unique(y)))
+  out[ok] <- as.integer(n_years[as.character(month[ok])]) >= min_years
+  out
+}
+
 # Scan lags 0..max_lag for the strongest correlation between this site's monthly
 # catch-per-effort and a (lagged) environmental driver. Returns the best lag and
 # Pearson r — the quantitative backbone of the "rain pulse leads the boom" story.
@@ -2510,10 +2531,19 @@ env_climatology <- function(env, layer, lag = 0) {
   m[, c("date", "cpue")]
 }
 
+# The months the environment scan compares: a monthly series (date, cpue)
+# without the months whose calendar month no other year trapped
+# (month_has_comparison()). Deseasonalized, such a month is zero by
+# construction, so it would add a point that carries no year-to-year signal.
+.keep_compared_months <- function(m) {
+  if (is.null(m) || !nrow(m)) return(m)
+  m[month_has_comparison(format(m$date, "%Y"), format(m$date, "%m")), , drop = FALSE]
+}
+
 env_corr_scan <- function(d, env, layer, max_lag = 12) {
   meta <- ENV_LAYERS[[layer]]
   if (is.null(meta) || is.null(env) || !(meta$col %in% names(env))) return(NULL)
-  m <- .mam_cpue_series(d)
+  m <- .keep_compared_months(.mam_cpue_series(d))
   if (is.null(m) || nrow(m) < 8) return(NULL)   # honest overlap floor (was 4)
   ev <- env; ev$date <- as.Date(ev$date)
   ev$.v <- suppressWarnings(as.numeric(ev[[meta$col]]))
@@ -2559,6 +2589,9 @@ env_response_points <- function(d, env, layer, lag = 0) {
   if (!nrow(m)) return(NULL)
   m$cpue <- 100 * m$cap / m$tn
   m$date <- as.Date(paste0(m$ym, "-01"))
+  # the months the scan compares, so the points and the floor below are the
+  # scan's (a calendar month trapped in only one year is left out)
+  m <- .keep_compared_months(m)
   e <- shift_env(env, lag)
   e$.v <- suppressWarnings(as.numeric(e[[meta$col]]))
   e <- e[!is.na(e$.v), c("date", ".v"), drop = FALSE]
@@ -2620,14 +2653,16 @@ env_corr_all <- function(d, env, max_lag = 12) {
 # rotates the response values over the same months, so each null scan is just
 # the correlations, with results identical to re-merging by date.
 # `series` (data.frame(date, cpue)) replaces the site's monthly CPUE series; it
-# is for calibration runs on synthetic responses.
+# is for calibration runs on synthetic responses. Either series loses the
+# months whose calendar month no other year trapped (.keep_compared_months()),
+# as env_corr_scan()'s does.
 env_corr_pvalue <- function(d, env, max_lag = 12, nperm = 500, min_months = 24,
                             series = NULL, seed = 11L) {
   if (is.null(env)) return(NULL)
   m <- if (!is.null(series)) as.data.frame(series)[, c("date", "cpue")] else
     if (is.null(d)) NULL else .mam_cpue_series(d)
+  if (!is.null(m)) { m$date <- as.Date(m$date); m <- .keep_compared_months(m) }
   if (is.null(m) || nrow(m) < 8) return(NULL)
-  m$date <- as.Date(m$date)
   # deseasonalize the CPUE series once (same rule as env_corr_scan); the driver
   # side is deseasonalized per layer, so shifting the response alone is a valid
   # null for the aligned (deseasonalized) correlation.

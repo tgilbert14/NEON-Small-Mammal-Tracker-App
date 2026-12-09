@@ -3104,7 +3104,7 @@
       "checksum": "f0421a06c558a7774fcd33f10fd033ef"
     },
     "data/annual_signals.rds": {
-      "checksum": "b5ec6abddda2320b88c3727c5c7786bc"
+      "checksum": "31b68125d76c39ebb397f2030a5fa4a3"
     },
     "data/bundle_meta.json": {
       "checksum": "659f00196f6967192edbb83fd17f5abd"
@@ -3410,25 +3410,25 @@
       "checksum": "e30e92d58be7e82d2385a4f0835c29c4"
     },
     "R/helpers.R": {
-      "checksum": "ed31e605f944dbf22afcf1953e917318"
+      "checksum": "309839d862518ffd8161b74f1302da31"
     },
     "R/report_pdf.R": {
       "checksum": "606b49c523286679bd117025b1b96feb"
     },
     "R/sampling_notes.R": {
-      "checksum": "118cfcc5f548c2df58251d383e1015be"
+      "checksum": "6e2f1e1214bd17678c688ab328bfadac"
     },
     "R/seasonal_env.R": {
-      "checksum": "f63c9f0164364172a0fc938e831ae856"
+      "checksum": "80fa2417686029438fdcee27293c00b9"
     },
     "R/site_metadata.R": {
       "checksum": "9336d112293f9e6daadf0cb5aa5657f4"
     },
     "server.R": {
-      "checksum": "0d4c494ffd482b764ce09ed0fa440ec7"
+      "checksum": "18e3034b708fb903959ffcfeeb1e746a"
     },
     "ui.R": {
-      "checksum": "c422b263a8eec965d90a5546475a292c"
+      "checksum": "5c9593f2491e4babc3bcd7d6345665b3"
     },
     "www/app.js": {
       "checksum": "6a5a9dbd08a4a94757c555d3f2b1daea"
@@ -3444,6 +3444,9 @@
     },
     "www/confirm.js": {
       "checksum": "1322c9f6e528fbe9c586cf9128688d6c"
+    },
+    "www/dialog-focus.js": {
+      "checksum": "8f62d373fa194fc91c31a124a2ef33ed"
     },
     "www/pincards.js": {
       "checksum": "355c00ee4b44b8b1744a52613ccd283d"

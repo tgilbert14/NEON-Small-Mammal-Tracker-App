@@ -207,7 +207,7 @@ The Population tab opens with one card of three lines: the site's climate settin
 fact, the driver stated for that setting before any test, and how far this site's record goes toward
 it. At Santa Rita: "Monsoon desert: 52% of the year's rain falls in July to September. Expected main
 driver: July to September rain, the year before. Catch rate was higher the year after a wetter July
-to September, r = +0.73 over 8 year-pairs, 2016 to 2024. Suggestive, not settled: p = 0.046 for this
+to September, r = +0.73 over 8 year-pairs, 2016 to 2024. Suggestive, not settled: p = 0.042 for this
 one stated test and 0.11 when all 3 seasonal drivers on this card are counted."
 
 ![The climate driver card at SRER: the monsoon-desert setting, July to September rain the year before as the expected main driver, and the result marked suggestive](assets/highlight-climate-driver.png)
@@ -219,7 +219,10 @@ The link under the card opens the reasoning, the year-pairs and every driver tri
 - The driver comes from a table (`data/driver_priors.csv`) through the site's setting, which is set
   by rule from 30-year normals. Nothing on the card is chosen by its correlation.
 - The response is the yearly catch-rate index per 100 trap-nights, adjusted for which months were
-  trapped, with thin years left out (the series in `data/annual_signals.rds`).
+  trapped, with thin years left out (the series in `data/annual_signals.rds`). A calendar month
+  trapped in only one year at a site is left out, because there is no usual level to compare it
+  with; a year trapped only in such months has no index, and a year left with fewer than 3 compared
+  months, or under 300 trap-nights in them, is thin.
 - The weather is Daymet v4 R1 at the site's coordinates, 1991 to 2025 (`data/climate.rds`). NEON's
   gauge has rain at 19 of 46 sites and missed the 2020 monsoon at Santa Rita, so it stays on the
   monthly overlay only.

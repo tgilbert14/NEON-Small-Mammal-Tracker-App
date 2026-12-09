@@ -625,6 +625,32 @@ check(abs(ep$r_obs - stats::cor(ds(yv), ds(xv))) < 1e-12 && ep$r_obs != round(ep
         is.finite(ep$p) && identical(.Random.seed, st),
       "env_corr_pvalue compares the null with the unrounded observed r and restores the RNG")
 
+# The monthly scan leaves out a month whose calendar month no other year
+# trapped (2026-12-09): 23 trapped months, December in 2016 only. Its
+# deseasonalized catch is 0 by construction, so it is not a matched month:
+# 22 are. Fails on 2ebff84 (23 matched).
+sm_dates <- c(sprintf("2016-%02d-01", 1:12), sprintf("2017-%02d-01", 1:11))
+sm_caught <- c(1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0)
+sm_d <- clean_mam(sf_raw(sm_dates, ifelse(sm_caught == 1, sprintf("T%02d", seq_along(sm_dates)), NA),
+                         coord = sprintf("A%d", ((seq_along(sm_dates) - 1) %% 10) + 1)))
+sm_d$trap_effort[] <- 1
+sm_env <- data.frame(date = seq(as.Date("2016-01-01"), by = "month", length.out = 24),
+                     precip_mm = c(10, 30, 20, 50, 40, 70, 60, 90, 80, 110, 100, 130,
+                                   25, 15, 45, 35, 65, 55, 85, 75, 105, 95, 125, 115))
+for (nm in setdiff(vapply(ENV_LAYERS, `[[`, "", "col"), "precip_mm")) sm_env[[nm]] <- NA_real_
+sm_sc <- env_corr_scan(sm_d, sm_env, "precip", max_lag = 0)
+sm_pv <- env_corr_pvalue(sm_d, sm_env, max_lag = 0, nperm = 20, min_months = 100)
+check(nrow(.mam_cpue_series(sm_d)) == 23L && !is.null(sm_sc) && sm_sc$n == 22L &&
+        !is.null(sm_pv) && sm_pv$n_months == 22L && sm_pv$n_match == 22L,
+      sprintf("the monthly scan leaves out a calendar month trapped in one year only: %s of 23 months matched",
+              if (is.null(sm_sc)) "none" else sm_sc$n))
+# ... and its response scatter plots the same months: no December 2016.
+# Fails on 2ebff84 (23 points).
+sm_pts <- env_response_points(sm_d, sm_env, "precip", 0)
+check(!is.null(sm_pts) && nrow(sm_pts) == 22L && !any(sm_pts$date == as.Date("2016-12-01")),
+      sprintf("the response scatter plots the months the scan compares: %s points",
+              if (is.null(sm_pts)) "no" else nrow(sm_pts)))
+
 # item 9: month-adjusted annual index
 ai_d <- clean_mam(sf_raw(c("2020-05-01", "2020-06-01", "2021-05-01", "2021-05-01"),
                          c("Y1", NA, "Y2", "Y3"),
@@ -632,10 +658,34 @@ ai_d <- clean_mam(sf_raw(c("2020-05-01", "2020-06-01", "2021-05-01", "2021-05-01
 ai_d$trap_effort[] <- 1
 ai <- annual_cpue_index(ai_d, min_months = 1, min_trap_nights = 1)
 # plot-months: 2020-05 100, 2020-06 0, 2021-05 100. Month means: May 100, Jun 0.
+# June is trapped in 2020 only, so it has no usual level to compare with: it
+# leaves the compared months and trap-nights (n_months and trap_nights were
+# c(2, 1) and c(2, 2) before 2026-12-09) and stays in the year's full effort.
 check(identical(ai$year, c(2020L, 2021L)) && all(ai$index == 0) && identical(ai$value, ai$index) &&
-        identical(ai$n_months, c(2L, 1L)) && identical(ai$trap_nights, c(2, 2)) &&
+        identical(ai$n_months, c(1L, 1L)) && identical(ai$trap_nights, c(1, 2)) &&
+        identical(ai$n_months_all, c(2L, 1L)) && identical(ai$trap_nights_all, c(2, 2)) &&
         nrow(annual_cpue_index(ai_d, ok_only = TRUE)) == 0L,
       "annual_cpue_index removes the calendar-month effect and gates ok years")
+
+# A calendar month trapped in one year only leaves the index (2026-12-09).
+# Plot-months 2020-05 at 100, 2020-06 at 50 (June trapped only in 2020) and
+# 2021-05 at 0. Month means: May 50, June 50. June's difference is 0 by
+# construction, and averaging it in read 2020 as 25; without it 2020 is 50.
+# Fails on 2ebff84 (2020 read 25).
+mc_d <- clean_mam(sf_raw(c("2020-05-01", "2020-06-01", "2020-06-02", "2021-05-01"),
+                         c("M1", "M2", NA, NA), coord = c("A1", "A2", "A3", "A4")))
+mc_d$trap_effort[] <- 1
+mc <- annual_cpue_index(mc_d, min_months = 1, min_trap_nights = 1)
+check(identical(mc$year, c(2020L, 2021L)) && isTRUE(all.equal(mc$value, c(50, -50))) &&
+        identical(mc$n_months, c(1L, 1L)) && identical(mc$trap_nights, c(1, 1)) &&
+        identical(mc$n_months_all, c(2L, 1L)) && identical(mc$trap_nights_all, c(3, 1)),
+      sprintf("a month trapped in one year only is left out of the index: 2020 reads %s (was 25)",
+              format(mc$value[1])))
+check(identical(month_has_comparison(c(2020, 2020, 2021, NA), c(5, 6, 5, 5)), c(TRUE, FALSE, TRUE, FALSE)) &&
+        identical(month_has_comparison(integer(0), integer(0)), logical(0)) &&
+        identical(month_has_comparison(c(2020, 2021, 2022), c(7, 7, 7), min_years = 3L), rep(TRUE, 3)) &&
+        identical(formals(annual_cpue_index)$min_years, formals(month_has_comparison)$min_years),
+      "month_has_comparison: a calendar month needs 2 years at the site (NA has none); the index reads the same rule")
 
 # item 10 (the seasonal verdict) left with the old seasonal test; the climate
 # driver card is checked in scripts/test_climate.R and scripts/test_server.R.
@@ -763,15 +813,58 @@ check(round(e16$trap_nights) == 7256 && !e16$thin && e16$traps_per_night > 90 &&
 # the Atlas feed: the app's own functions, both signals, a thin flag with a reason
 as_s <- annual_signals(srer$d, "SRER", breaks = sg)
 a16 <- as_s[as_s$year == 2016, ]
+# SRER 2016 read -3.92 before 2026-12-09: one of its trapped months is a
+# calendar month no other SRER year trapped, and it now leaves the index.
 check(identical(names(as_s), c("site", "year", "signal", "value", "unit", "effort", "effort_unit", "thin", "note")) &&
         round(a16$value[a16$signal == "mammal_cpue_pooled"], 2) == 37.65 &&
-        round(a16$value[a16$signal == "mammal_cpue"], 2) == -3.92 &&
+        round(a16$value[a16$signal == "mammal_cpue"], 2) == -4.55 &&
         abs(a16$value[a16$signal == "mammal_cpue"] -
               annual_cpue_index(srer$d)$value[annual_cpue_index(srer$d)$year == 2016]) < 1e-4 &&
         all(round(a16$effort) == 7256) && !anyNA(as_s$value) &&
         all(as_s$thin[as_s$year == 2020]) && all(grepl("effort floor", as_s$note[as_s$thin])) &&
         all(grepl("49 traps from May 2017", as_s$note[as_s$year == 2017], fixed = TRUE)),
-      "annual_signals SRER 2016: pooled 37.65 and month-adjusted -3.92 per 100 trap-nights; 2020 thin with its reason")
+      "annual_signals SRER 2016: pooled 37.65 and month-adjusted -4.55 per 100 trap-nights; 2020 thin with its reason")
+
+# A year trapped only in calendar months no other year trapped has no index:
+# NA, not ok, a thin feed row that says why. Its pooled row is the year's
+# effort and rate, as before. 2016 and 2017 trap May to July; 2018 traps only
+# August to October. 100 trap-nights a month, so every year passes the effort
+# floor. Fails on 2ebff84 (2018 read 0, not thin).
+nc_d <- clean_mam(sf_raw(sprintf("%s-01", c("2016-05", "2016-06", "2016-07", "2017-05", "2017-06", "2017-07",
+                                             "2018-08", "2018-09", "2018-10")),
+                         c("K1", "K2", "K3", "K4", NA, "K5", "K6", NA, "K7"),
+                         coord = sprintf("A%d", 1:9)))
+nc_d$trap_effort[] <- 100
+nc_ai <- annual_cpue_index(nc_d)
+nc_f <- annual_signals(nc_d, "TEST", breaks = grid_design_breaks(NULL))
+nc_i <- nc_f[nc_f$year == 2018 & nc_f$signal == "mammal_cpue", ]
+nc_p <- nc_f[nc_f$year == 2018 & nc_f$signal == "mammal_cpue_pooled", ]
+nc_attr <- annual_signals_attrs(nc_f, list(product = "DP1.10072.001", release = "RELEASE-2099",
+                                           data_through = "2099-09-30"))
+check(is.na(nc_ai$value[nc_ai$year == 2018]) && !nc_ai$ok[nc_ai$year == 2018] &&
+        all(nc_ai$ok[nc_ai$year < 2018]) &&
+        nrow(nc_i) == 1L && is.na(nc_i$value) && isTRUE(nc_i$thin) &&
+        identical(nc_i$note, INDEX_NO_COMPARISON_NOTE) &&
+        nrow(nc_p) == 1L && abs(nc_p$value - 100 * 2 / 300) < 1e-6 && identical(nc_p$thin, FALSE) &&
+        identical(nc_p$note, "") && nc_i$effort == 300 && nc_p$effort == 300 &&
+        !any(nc_f$thin[nc_f$year < 2018]) &&
+        length(annual_signals_contract_problems(nc_attr)) == 0L,
+      "a year trapped only in months no other year covers: no index (NA), a thin index row with the reason, its pooled row as before")
+# The index's own floor counts compared months only: a year with 3 trapped
+# months that keeps only 2 compared ones is thin on its index row, with how
+# many it has, and its pooled row is not thin. Fails on 2ebff84 (not thin).
+sh_d <- clean_mam(sf_raw(sprintf("%s-01", c("2016-05", "2016-06", "2016-07", "2017-05", "2017-06", "2017-09")),
+                         c("S1", "S2", "S3", "S4", "S5", "S6"), coord = sprintf("A%d", 1:6)))
+sh_d$trap_effort[] <- 150
+sh_f <- annual_signals(sh_d, "TEST", breaks = grid_design_breaks(NULL))
+sh_i <- sh_f[sh_f$signal == "mammal_cpue", ]; sh_p <- sh_f[sh_f$signal == "mammal_cpue_pooled", ]
+check(identical(sh_i$thin, c(TRUE, TRUE)) && identical(sh_p$thin, c(FALSE, FALSE)) &&
+        identical(sh_i$note, rep("only 2 trapped months that another year also covers (needs 3)", 2)) &&
+        identical(sh_p$note, c("", "")) && all(is.finite(sh_i$value)) &&
+        identical(index_thin_reason(data.frame(n_months = 3L, trap_nights = 250, ok = FALSE),
+                                    data.frame(thin = FALSE, thin_reason = "")),
+                  "only 250 trap-nights in months that another year also covers (needs 300)"),
+      "an index kept on too few compared months is thin on its own row only, and says how many it has")
 
 # The committed feed meets contract neon-annual-signals-v1, item by item
 feed <- readRDS("data/annual_signals.rds")
@@ -782,7 +875,8 @@ check(identical(class(feed), "data.frame") &&                                   
         identical(vapply(feed, function(v) class(v)[1], character(1)), ANNUAL_SIGNALS_COLS) &&
         !anyNA(feed[c("site", "year", "signal", "unit", "effort_unit", "thin", "note")]) && # 2
         !anyDuplicated(feed_key) && all(feed$effort > 0) &&                                # 3
-        all(is.finite(feed$value)) && any(feed$thin) &&                                    # 4
+        all(is.finite(feed$value) | (is.na(feed$value) & feed$thin & nzchar(feed$note))) && # 4
+        all(is.finite(feed$value[feed$signal == "mammal_cpue_pooled"])) && any(feed$thin) &&
         all(tapply(feed$unit, feed$signal, function(u) length(unique(u))) == 1L) &&        # 5
         all(is.finite(feed$effort) & feed$effort >= 0) &&                                  # 6
         identical(fa$contract, "neon-annual-signals-v1") &&                                # 7
@@ -794,6 +888,26 @@ check(identical(class(feed), "data.frame") &&                                   
         length(annual_signals_contract_problems(feed)) == 0L,
       sprintf("data/annual_signals.rds meets contract neon-annual-signals-v1: %d rows, note never NA (%d empty), short axis form for mammal_cpue",
               nrow(feed), sum(feed$note == "")))
+# The rebuilt feed (2026-12-09): a calendar month trapped in only one year
+# leaves the month-adjusted index. LAJA's only year (2016) has no index; STEI
+# 2015 moves from -9.18 to -12.86; CPER 2022 keeps 2 compared months of 3, so
+# its index row is thin and its pooled row is not. Fails on 2ebff84.
+fr <- function(s, y, sig) feed[feed$site == s & feed$year == y & feed$signal == sig, , drop = FALSE]
+laja <- fr("LAJA", 2016L, "mammal_cpue"); laja_p <- fr("LAJA", 2016L, "mammal_cpue_pooled")
+stei <- fr("STEI", 2015L, "mammal_cpue")
+cper <- fr("CPER", 2022L, "mammal_cpue"); cper_p <- fr("CPER", 2022L, "mammal_cpue_pooled")
+check(nrow(laja) == 1L && is.na(laja$value) && isTRUE(laja$thin) &&
+        grepl(INDEX_NO_COMPARISON_NOTE, laja$note, fixed = TRUE) &&
+        nrow(laja_p) == 1L && is.finite(laja_p$value) && identical(laja_p$thin, FALSE) &&
+        nrow(stei) == 1L && round(stei$value, 2) == -12.86 &&
+        nrow(cper) == 1L && isTRUE(cper$thin) &&
+        grepl("only 2 trapped months that another year also covers (needs 3)", cper$note, fixed = TRUE) &&
+        nrow(cper_p) == 1L && identical(cper_p$thin, FALSE) &&
+        sum(is.na(feed$value)) == 3L &&
+        sum(!feed$thin[feed$signal == "mammal_cpue"]) == 357L &&
+        sum(!feed$thin[feed$signal == "mammal_cpue_pooled"]) == 364L,
+      "the feed: LAJA 2016 has no index (thin, with the reason), STEI 2015 -12.86, CPER 2022 thin on its index row only; 357 ok index years, 364 ok effort years")
+
 # ... and the check bites: an NA note, a tibble, or a missing attribute fails it
 bad_note <- feed; bad_note$note[1] <- NA
 bad_attr <- feed; attr(bad_attr, "release") <- NULL

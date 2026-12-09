@@ -10,6 +10,10 @@ node scripts/check_cover.mjs
 node scripts/check_in_app_landing.mjs
 # Dialog titles and site codes stay readable on the header bar in both themes.
 node scripts/check_dialog_header.mjs
+# Focus goes back to the control that opened a dialog (www/dialog-focus.js):
+# ci/phone.mjs checks the openers in ci/app.conf. A dialog opened from inside a
+# dialog (Compare, then "Detection is not abundance") is checked by
+# scripts/check_dialog_chain.mjs, run against a started app.
 # A tab chosen the moment a site is ready stays chosen: the ready messages go
 # out after the flush that switches tabs, and the overlay's 95 s safety lift
 # cannot close a later load's overlay. The browser version of this check is
