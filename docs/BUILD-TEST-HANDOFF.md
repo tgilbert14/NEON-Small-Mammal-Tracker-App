@@ -2089,3 +2089,63 @@ Driver implication, and next action.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE (the Atlas takes the layer in its own sync).
 - **Next action:** green CI on the draft pull request, then a person merges when no refresh run is in
   progress.
+
+### 2026-12-09 - the catch index and the monthly scan leave out calendar months trapped in one year only / [Claude]
+
+- **Starting state:** branch `fix/index-month-contrast` cut from `origin/main` `2ebff84` (PR #118
+  merged) in its own worktree, a bounded worker for the lead (batch 2026-12-09, the index brief). A
+  calendar month trapped in only one year at a site read exactly 0 against its own mean, which pulled
+  the month-adjusted index toward 0 and added a point with no year-to-year signal to the monthly scan.
+- **Changed files and classification:** index method, feed bytes, scan method, page text, checks, README
+  shots. The pooled rate, the effort tables and the contract name do not change.
+  - `R/helpers.R`: `month_has_comparison()`, the one rule (a calendar month counts when 2 or more years
+    at the site trapped it), and `.keep_compared_months()`; `env_corr_scan()`, `env_corr_pvalue()` and
+    `env_response_points()` keep only those months.
+  - `R/seasonal_env.R`: `annual_cpue_index()` averages compared plot-months only; `n_months` and
+    `trap_nights` count them, `n_months_all` and `trap_nights_all` keep the year's own; a year with none
+    has `index` NA and `ok` FALSE.
+  - `R/sampling_notes.R`: `effort_by_year()` reads the `_all` columns; `annual_signals()` gives the index
+    row its own thin flag and note (`index_thin_reason()`, `INDEX_NO_COMPARISON_NOTE`), the pooled row
+    as before; the thin rule and the index text carry the new sentence.
+  - `data/annual_signals.rds` rebuilt (`scripts/build_annual_signals.R`; md5 `31b68125...`, the same
+    bytes twice); `scripts/build_annual_signals.R` prints the index-thin count.
+  - `scripts/verify_bundle.R`: an oracle from raw trapStatus codes 2 to 6 (the years with no compared
+    month are exactly the rows with no value), and every effort-thin year is index-thin.
+  - `scripts/test_helpers.R`: 7 new checks and 2 anchors changed on purpose (item 9's fixture; SRER
+    2016 -3.92 to -4.55); 89 in all.
+  - `ui.R`, `server.R`, `README.md`: the sentence where the index and the scan are defined; the README
+    quote p 0.046 to 0.042; the driver detail's "Years left out for thin sampling." reads "Years left
+    out." (it now lists index-thin years too).
+  - `assets/highlight-climate-driver.png` and `-detail.png` retaken at the documented framing (1280 x 1500
+    at 2x, `?site=SRER`; 2396 x 300 and 1600 x 2116).
+  - `manifest.json`: checksums (`node ci/manifest.mjs fix`).
+- **Measured** (46 sites, a `git archive` of `2ebff84` beside the branch; full tables in the pull request):
+
+  | | `2ebff84` | branch |
+  | --- | --- | --- |
+  | index rows that move (more than 1e-6) | | 26 (14 by more than 0.5, 6 by more than 1) |
+  | index rows with no value (thin, with the note) | 0 | 3: LAJA 2016, MLBS 2017, MLBS 2020 |
+  | thin index rows; index years that pass the floor | 46; 364 | 53; 357 |
+  | pooled rows (410), all 9 columns | | identical |
+  | `effort_by_year()`; the PDF sampling page (`pdftotext`); the in-app sampling dialog HTML | | identical at 46 of 46, each |
+  | driver card rows that move (16 sites state a lead); tier moves | | 9 rows; 0 (SRER p 0.046 to 0.042, CPER 11 to 10 pairs and p 0.061 to 0.086, TEAK 3 to 2 pairs) |
+  | monthly scan points | 1,617 | 1,580 (37 left at 24 sites); GUAN under the 8-point floor; STEI's card word Apparent to Strong (p 0.020 to 0.000) |
+  | browser, SRER, LAJA, CPER, GUAN at 390 and 1440 px: console errors; page wider than the viewport | 0; no | 0; no |
+
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib 0.12.0), Node 24.20.0,
+  Playwright 1.62.1 (Chromium 151.0.7922.34), pdftotext 26.08.0; apps run with `SMT_LIVE=0`, no NEON
+  token, outside HTTP refused. `BOOT_PORT=7921 bash ci/local.sh` PASS (12:55 to 12:59: setters 44, ready
+  signal 18, setter priority 3, helpers 89, server 72, climate 90 passed and 6 skipped, climate card 2,
+  `verify_bundle.R` 64 passed and 0 failed, boot ok, phone ok, manifest 125 files match).
+- **Not verified:** WebKit and Firefox, a real phone, the deployed app, the Atlas reading the rows with no
+  value (each has a note, which its adapter requires), and the scan's null calibration after the change.
+- **Open items for the lead:** `204c407` (the response scatter reads the scan's months) is beyond the
+  brief's list and can be dropped on its own. STEI's scan card moves from Apparent to Strong: its p comes
+  from a 40-month circular-shift null that steps by about 0.025, and 0.020 sat on the 0.02 gate. The feed
+  note is the brief's sentence as a lower-case fragment, like every feed note. Older, not from this change:
+  `docs/DATA-TAKEAWAYS.md:65` says best-lag |r| "never exceeds ~0.5" beside ONAQ's +0.65, and
+  `scripts/measure_science_finish.R` calls `seasonal_driver_links()`, which `2ebff84` no longer has.
+- **Driver implication:** DRIVER BYTE CHANGE: `data/annual_signals.rds` (neon-annual-signals-v1; index
+  rows only). The Atlas takes it in its own sync; not touched here.
+- **Next action:** the lead reviews the numbers and the open items on the draft pull request; a person
+  merges when no refresh run is in progress.
