@@ -644,6 +644,12 @@ check(nrow(.mam_cpue_series(sm_d)) == 23L && !is.null(sm_sc) && sm_sc$n == 22L &
         !is.null(sm_pv) && sm_pv$n_months == 22L && sm_pv$n_match == 22L,
       sprintf("the monthly scan leaves out a calendar month trapped in one year only: %s of 23 months matched",
               if (is.null(sm_sc)) "none" else sm_sc$n))
+# ... and its response scatter plots the same months: no December 2016.
+# Fails on 2ebff84 (23 points).
+sm_pts <- env_response_points(sm_d, sm_env, "precip", 0)
+check(!is.null(sm_pts) && nrow(sm_pts) == 22L && !any(sm_pts$date == as.Date("2016-12-01")),
+      sprintf("the response scatter plots the months the scan compares: %s points",
+              if (is.null(sm_pts)) "no" else nrow(sm_pts)))
 
 # item 9: month-adjusted annual index
 ai_d <- clean_mam(sf_raw(c("2020-05-01", "2020-06-01", "2021-05-01", "2021-05-01"),

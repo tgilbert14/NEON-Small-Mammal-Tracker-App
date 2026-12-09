@@ -2492,7 +2492,8 @@ env_climatology <- function(env, layer, lag = 0) {
 
 # Which trapped points have a calendar month to compare with. The yearly catch
 # index (annual_cpue_index(), R/seasonal_env.R) and the monthly environment scan
-# (env_corr_scan(), env_corr_pvalue()) both measure a point against the site's
+# (env_corr_scan(), env_corr_pvalue(), and env_response_points() for the
+# scatter of the same months) both measure a point against the site's
 # usual level for its calendar month. A calendar month trapped in only one year
 # at a site has no other year to set that level, so its difference from it is
 # zero by construction, not by anything the animals did. A point counts only
@@ -2588,6 +2589,9 @@ env_response_points <- function(d, env, layer, lag = 0) {
   if (!nrow(m)) return(NULL)
   m$cpue <- 100 * m$cap / m$tn
   m$date <- as.Date(paste0(m$ym, "-01"))
+  # the months the scan compares, so the points and the floor below are the
+  # scan's (a calendar month trapped in only one year is left out)
+  m <- .keep_compared_months(m)
   e <- shift_env(env, lag)
   e$.v <- suppressWarnings(as.numeric(e[[meta$col]]))
   e <- e[!is.na(e$.v), c("date", ".v"), drop = FALSE]
