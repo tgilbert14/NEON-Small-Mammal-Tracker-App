@@ -2717,7 +2717,13 @@ env_corr_pvalue <- function(d, env, max_lag = 12, min_months = 24, series = NULL
   obs <- abs(r0[b])
   out <- list(p = NA_real_, n_search = length(grid), n_match = length(grid[[b]]$im),
               n_months = ny, r_obs = r0[b], layer = glayer[b], lag = glag[b],
-              n_shifts = 0L, n_beat = NA_integer_, p_floor = NA_real_)
+              n_shifts = 0L, n_beat = NA_integer_, p_floor = NA_real_,
+              # each driver x lag in the search, its unrounded r and its months,
+              # for env_driver_pvalue()
+              grid = data.frame(layer = glayer, lag = glag, r = r0,
+                                n = vapply(grid, function(g) length(g$im), integer(1)),
+                                stringsAsFactors = FALSE),
+              shift_best = numeric(0))
   if (ny < min_months) return(out)
   # every shift of 1 to ny - 1 months, once
   shift_best <- vapply(seq_len(ny - 1L), function(k) {
@@ -2731,6 +2737,32 @@ env_corr_pvalue <- function(d, env, max_lag = 12, min_months = 24, series = NULL
   out$n_beat <- as.integer(n_beat)
   out$p <- (n_beat + 1) / (scored + 1)
   out$p_floor <- 1 / (scored + 1)
+  # each shift's best |r| over the whole search, kept so a driver's own p
+  # needs no new shifts
+  out$shift_best <- shift_best
+  out
+}
+
+# env_driver_pvalue(): the scan's p for one driver at one lag, as its card shows
+# it (2026-12-15). It reuses the shifts env_corr_pvalue() ran: each shift's best
+# |r| is over the whole search, so the p is corrected for the search. n_beat =
+# the shifts whose best |r| reaches this driver's own unrounded |r| at this lag
+# (to 1e-9); p = (n_beat + 1) / (scored + 1). For the top driver at its lag it
+# is env_corr_pvalue()'s p; for any other it is at least that. Returns `pv` with
+# this driver's p, n_beat, r_obs, layer, lag and n_match (so env_p_words() reads
+# it), or NULL when that driver and lag are not in the search. Where the series
+# is too short for a p, the p stays NA.
+env_driver_pvalue <- function(pv, layer, lag) {
+  g <- if (is.null(pv)) NULL else pv$grid
+  if (is.null(g) || is.null(layer) || is.null(lag) || length(lag) != 1L || is.na(lag)) return(NULL)
+  i <- which(g$layer == layer & g$lag == as.integer(lag))
+  if (length(i) != 1L || !is.finite(g$r[i])) return(NULL)
+  out <- pv
+  out$layer <- layer; out$lag <- as.integer(lag); out$r_obs <- g$r[i]; out$n_match <- g$n[i]
+  if (!is.finite(pv$p %||% NA_real_)) return(out)
+  n_beat <- sum(pv$shift_best >= abs(g$r[i]) - 1e-9, na.rm = TRUE)
+  out$n_beat <- as.integer(n_beat)
+  out$p <- (n_beat + 1) / (pv$n_shifts + 1)
   out
 }
 

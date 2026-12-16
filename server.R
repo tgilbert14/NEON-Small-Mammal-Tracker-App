@@ -337,8 +337,10 @@ server <- function(input, output, session) {
 
   # Shared honesty p-value for the env dredge (circular-shift null over the full
   # driver x lag scan). ONE reactive so envCorrNote and envDriverRank don't each
-  # pay the permutation cost; recomputes only when the site's data or env changes
-  # (not on driver-bar selection — the p is about the best-of-all-drivers dredge).
+  # pay for the shifts; recomputes only when the site's data or env changes, not
+  # on a driver pick: a picked driver's own p comes from the same shifts
+  # (env_driver_pvalue(), R/helpers.R), and the auto overlay reads this, the
+  # top driver's p.
   env_pval <- reactive({
     d <- rv$data; env <- rv$env
     if (is.null(d) || is.null(env)) return(NULL)
@@ -374,8 +376,11 @@ server <- function(input, output, session) {
     # Significance gate: |r| alone is best-of-65 (5 drivers x 13 lags), an upward-
     # biased dredge. Downgrade the verdict word to "Apparent link" whenever the
     # circular-shift null can't reject chance (p >= ENV_P_GATE, see the
-    # calibration doc named at ENV_P_GATE), however large |r|.
-    pv     <- env_pval()
+    # calibration doc named at ENV_P_GATE), however large |r|. The p is this
+    # driver's own at the lag shown here (2026-12-15): the shifts whose best |r|
+    # over the whole search reaches this r. A picked driver no longer reads its
+    # word from the top driver's p.
+    pv     <- env_driver_pvalue(env_pval(), es$layer, sc$lag)
     p_val  <- if (!is.null(pv)) pv$p else NA_real_
     sig    <- is.finite(p_val) && p_val < ENV_P_GATE
     rail   <- if (sig && strength >= 0.6) "rail-strong"
@@ -606,8 +611,10 @@ server <- function(input, output, session) {
     if (is.null(ca) || !nrow(ca)) return(note_plot("Not enough overlap to compare drivers", "\U0001F326"))
     # honesty p for the winning (best-|r|) bar: shared circular-shift null (see
     # env_pval). Printed in the caption so the ranking never reads as a verdict
-    # when the top bar can't beat chance.
-    pv <- env_pval()
+    # when the top bar can't beat chance. It is the top bar's own p
+    # (env_driver_pvalue()), the search's p whenever the top bar is the search's
+    # best driver and lag.
+    pv <- env_driver_pvalue(env_pval(), ca$layer[1], ca$lag[1])
     ca <- ca[order(abs(ca$r)), ]   # plotly horizontal bars draw bottom-up
     ca$lab <- ifelse(ca$lag == 0, "same mo", sprintf("lag %d mo", ca$lag))
     ca$dir <- ifelse(ca$r < 0, "inverse", "positive")
@@ -3837,7 +3844,8 @@ server <- function(input, output, session) {
   # auto best-match (top of the ranking, |r| >= 0.2). Shared so the °F/°C toggle's
   # visibility and the plot agree on what's currently shown.
   # The auto pick also needs the dredge's circular-shift p < ENV_P_GATE
-  # (calibrated); otherwise nothing is overlaid and the plot says so.
+  # (calibrated; the top driver's p, env_pval()); otherwise nothing is overlaid
+  # and the plot says so.
   detect_overlay <- reactive({
     es <- env_sel()
     if (!is.null(es)) return(c(es, list(auto = FALSE)))

@@ -59,7 +59,8 @@ HARV's 64 months pass with up to two.
 Every bundle, both trees run on the same data (`2dcc9e3` and the branch). 44
 sites have a scan card; 37 have a series long enough for a p (24 compared months
 or more). No card word changes in the default view, none of the 193 driver picks
-a reader can make (149 of them show a card) changes its word, the detection
+a reader can make (149 of them show a card) changes its word from the count and
+the gate alone (the next section changes two of them), the detection
 overlay is drawn at the same two sites, and no p is 0. STEI stays Strong and KONA stays Moderate; both read
 0.00 before and now print their smallest p.
 
@@ -103,6 +104,40 @@ overlay is drawn at the same two sites, and no p is 0. STEI stays Strong and KON
 | WOOD | 54 | precipitation, 4 mo | +0.60 | 0.11 | 0.130 | 6 of 53 | Apparent |
 | WREF | 31 | green-up, 9 mo | +0.68 | 0.22 | 0.226 | 6 of 30 | Apparent |
 
+## A picked driver's own p
+
+Until this change every card printed the p of the search's best driver, so a
+reader who picked another driver saw that driver's own |r| beside the top
+driver's p: at STEI, air temperature (r +0.50) and plants flowering (r +0.41)
+read Moderate on green-up's p of 0.025. Each card now carries its own driver's
+p, counted from the same rotations (`env_driver_pvalue()`): n_beat is the
+rotations whose best |r| over the whole search reaches that driver's unrounded
+|r| at the lag its card shows (to 1e-9), and the p is (n_beat + 1) / (scored +
+1). It is corrected for the search, it is the search's p for the top driver,
+and it is never smaller than the top driver's. The rotations still run once
+per site; a pick only counts them again. The card's word, its printed p, the
+"smallest N months allow" words and its faded rail follow that p. The ranking
+caption reads the top bar's own p and the detection overlay the top driver's,
+which is the search's p at every site.
+
+Over the 46 bundles all 149 picked cards show a driver and lag inside the
+search, with the same rounded r and months as the search. No default card
+changes: at 44 of 44 sites the top bar is the search's best driver and lag, and
+its own p is the search's p. Two picked cards change their word, both at STEI:
+
+| site | picked driver, lead | r | p before (green-up's) | own p | shifts reaching it | word before | word now |
+|---|---|---|---|---|---|---|---|
+| STEI | air temperature, 6 mo | +0.50 | 0.025 | 0.975 | 38 of 39 | Moderate | Apparent |
+| STEI | plants flowering, 2 mo | +0.41 | 0.025 | 1.000 | 39 of 39 | Moderate | Apparent |
+
+The other 103 cards of a driver that is not the top one read Apparent before
+and still do; the 89 of them with a series long enough for a p have their
+own p between 0.351 (SERC, plants flowering) and 1.000. One card shows a lag that
+is not its driver's largest |r|: at DELA, air temperature is shown at lag 7 (r
++0.233) while lag 6 has r -0.234, because `env_corr_scan()` compares each lag's
+r with the best so far rounded to two decimals. Its own p (1.000) is counted at
+lag 7, the lag the card shows; the choice of lag is not changed here.
+
 ## Limits
 
 - The rotations run over the sampled months, not calendar time: a rotation
@@ -114,6 +149,6 @@ overlay is drawn at the same two sites, and no p is 0. STEI stays Strong and KON
   not how often it finds a real one.
 - Five sites' gap patterns and two kinds of synthetic response. Other sites
   have other gaps and lengths, and the p's step of 1 / ny differs with them.
-- The p is about the best of the whole search. When a reader picks another
-  driver, the card shows the same p beside that driver's own |r|; that was so
-  before this change and is unchanged by it.
+- A card's p is for the driver and lag it shows, corrected for the whole
+  search; the detection overlay reads the top driver's. The lag a card shows
+  comes from `env_corr_scan()`'s rounded comparison (see DELA above).

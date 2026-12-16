@@ -2207,11 +2207,26 @@ Driver implication, and next action.
 - **Not verified:** WebKit and Firefox, a real phone, the deployed app, the two save-card error
   popups in a browser (their path needs html-to-image to fail; the static check covers them), and
   the scan's power.
-- **Open items for the lead:** (1) the scan's p is about the best of the whole search, yet a picked
-  driver's card shows it beside that driver's own |r|: at STEI, air temperature and flowering read
-  Moderate on green-up's p. Unchanged here, as before. (2) At 320 px the ranking caption was already
-  cut on the left; anchoring it to the card's left edge at narrow widths would end that. (3) Ground
-  Beetle keeps its own `env_corr_pvalue()` (99 draws, gate 0.05), not touched here.
+- **A picked driver's own p (the lead's addition, same day):** `env_driver_pvalue()` counts, from the
+  rotations `env_corr_pvalue()` already ran (now kept as `shift_best`, with the search's unrounded r
+  per driver and lag as `grid`), the rotations whose best |r| over the whole search reaches the
+  picked driver's own unrounded |r| at the lag its card shows; p = (n_beat + 1) / (scored + 1). A
+  pick reruns no rotation. The card's word, printed p, "smallest N months allow" words and faded
+  rail use it; the ranking caption uses the top bar's own p; the auto overlay keeps the top driver's
+  (`env_pval()`). Over the 46 bundles: all 149 picked cards are inside the search with the same
+  rounded r and months; no default card changes (44 of 44 top bars are the search's best, same p);
+  two picked words change, both at STEI, Moderate to Apparent: air temperature (lag 6, r +0.50, p
+  0.025 to 0.975) and plants flowering (lag 2, r +0.41, p 0.025 to 1.000). Tests that fail on
+  4724d1d: the hand count for a non-top driver on a two-driver fixture (0.333 against the top's
+  0.167) in `test_helpers.R`, and STEI with air temperature picked in `test_server.R` (the head
+  printed 0.025; with only the new helper added it still fails, so the card is what is tested).
+  The calibration doc has the section and table.
+- **Open items for the lead:** (1) The 320 px ranking caption: stopped, see the pull request; a
+  CSS-only fix does not fit it (measured: with the chart taking the inner card's 16 px side
+  padding the chart is 260 px wide and SRER's line still starts 2 px outside it). (2) DELA's air
+  temperature card is shown at lag 7 (r +0.233) although lag 6 has r -0.234: `env_corr_scan()`
+  compares each lag with the best so far rounded to two decimals. Not changed. (3) Ground Beetle
+  keeps its own `env_corr_pvalue()` (99 draws, gate 0.05), not touched here.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
 - **Next action:** green CI on the draft pull request, then the lead reviews; a person merges when no
   refresh run is in progress.

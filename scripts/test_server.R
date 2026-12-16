@@ -292,6 +292,45 @@ shiny::testServer(server, {
   rs_html <- html_of(output$rangeSummary$html)
   check(grepl("highest rate at <b>KONA</b>", rs_html, fixed = TRUE) && grepl("41.3", rs_html, fixed = TRUE),
         "range summary: P. maniculatus highest rate at KONA (41.3 per 1,000 trap-nights), not ONAQ by raw count")
+
+  # ---- 2026-12-15: a picked driver reads its own p ---------------------------
+  # STEI's top driver is green-up (p 0.025, no shift reaches it). Air
+  # temperature, picked, gets its own p from the same shifts: the shifts whose
+  # best |r| over the whole search reaches its r at the lag its card shows. Its
+  # card prints that p, and the word and the faded rail follow it; the auto
+  # overlay and the ranking caption keep the top driver's p. The picked-card
+  # check fails on 4724d1d, which printed green-up's p on every pick.
+  nb <- intToUtf8(160L)
+  session$setInputs(siteExplore = "STEI")
+  session$setInputs(stateSel = "WI")
+  check(identical(mode_chr(rv$data$siteID), "STEI"), "STEI loaded for the picked-driver checks")
+  pv_top <- env_pval()
+  en_def <- html_of(output$envCorrNote$html)
+  check(!is.null(pv_top) && identical(pv_top$layer, "greenup") && is.finite(pv_top$p) && pv_top$p < ENV_P_GATE &&
+          grepl(sprintf("p%s=%s%.3f</b>", nb, nb, pv_top$p), en_def, fixed = TRUE) &&
+          grepl(">Strong<", en_def, fixed = TRUE),
+        sprintf("STEI default card: green-up, Strong, p = %.3f (the top driver's p)", if (is.null(pv_top)) NA else pv_top$p))
+  session$setInputs(envLayer = "temp")
+  sc_t <- env_corr_scan(rv$data, rv$env, "temp")
+  dp_t <- if (exists("env_driver_pvalue", mode = "function")) env_driver_pvalue(pv_top, "temp", sc_t$lag) else NULL
+  en_t <- html_of(output$envCorrNote$html)
+  hand_t <- if (is.null(dp_t)) NA_real_ else
+    (sum(pv_top$shift_best >= abs(dp_t$r_obs) - 1e-9, na.rm = TRUE) + 1) / (pv_top$n_shifts + 1)
+  word_t <- if (!is.null(dp_t) && dp_t$p < ENV_P_GATE) ">Moderate<" else ">Apparent<"
+  check(!is.null(dp_t) && identical(dp_t$p, hand_t) && dp_t$p > pv_top$p &&
+          identical(round(dp_t$r_obs, 2), sc_t$r) &&
+          grepl(sprintf("p%s=%s%.3f</b>", nb, nb, dp_t$p), en_t, fixed = TRUE) &&
+          !grepl(sprintf("p%s=%s%.3f</b>", nb, nb, pv_top$p), en_t, fixed = TRUE) &&
+          grepl(word_t, en_t, fixed = TRUE) && (dp_t$p < ENV_P_GATE || grepl("rail-weak", en_t, fixed = TRUE)),
+        sprintf("STEI, air temperature picked (r %+.2f, lag %d): the card prints its own p = %s, not green-up's %.3f, and reads %s",
+                sc_t$r, sc_t$lag, if (is.null(dp_t)) "none" else sprintf("%.3f", dp_t$p), pv_top$p, gsub("[<>]", "", word_t)))
+  rj <- paste(as.character(output$envDriverRank), collapse = "")
+  check(grepl(sprintf("top bar shuffle-null p = %.3f", pv_top$p), rj, fixed = TRUE),
+        sprintf("with a driver picked, the ranking caption keeps the top bar's p = %.3f", pv_top$p))
+  session$setInputs(envLayer = "none")
+  ov_s <- detect_overlay()
+  check(isTRUE(ov_s$auto) && identical(ov_s$layer, "greenup"),
+        "STEI auto overlay: green-up, on the top driver's p")
 })
 
 # item 4: Hurlbert rarefaction on a small fixture
