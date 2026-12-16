@@ -1,5 +1,8 @@
 # env_corr_pvalue() Type I calibration (2026-10-22)
 
+Superseded on 2026-12-15 by `2026-12-15-env-null-calibration.md`: the p now
+counts every shift once instead of drawing 500, and the gate is 0.05.
+
 Command: `Rscript --vanilla scripts/measure_env_null_calibration.R 400 500`
 (branch `finish/sm-science`, after the unrounded observed-statistic fix).
 

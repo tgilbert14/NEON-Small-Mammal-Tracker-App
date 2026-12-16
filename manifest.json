@@ -3407,10 +3407,10 @@
       "checksum": "dbf18f5b90a3352d05840dce91119a23"
     },
     "R/climate.R": {
-      "checksum": "e30e92d58be7e82d2385a4f0835c29c4"
+      "checksum": "846fe21e1f6d1747f0d8a24e6c3075b3"
     },
     "R/helpers.R": {
-      "checksum": "309839d862518ffd8161b74f1302da31"
+      "checksum": "ab6a3b8ee15a6a7cd9096bc22488c146"
     },
     "R/report_pdf.R": {
       "checksum": "606b49c523286679bd117025b1b96feb"
@@ -3425,13 +3425,13 @@
       "checksum": "9336d112293f9e6daadf0cb5aa5657f4"
     },
     "server.R": {
-      "checksum": "18e3034b708fb903959ffcfeeb1e746a"
+      "checksum": "62e720fd5077392cb1cba4b3eb69d760"
     },
     "ui.R": {
-      "checksum": "5c9593f2491e4babc3bcd7d6345665b3"
+      "checksum": "63b5c9c8eae4d157189ee64cd25b84d1"
     },
     "www/app.js": {
-      "checksum": "6a5a9dbd08a4a94757c555d3f2b1daea"
+      "checksum": "264fd46ecb896e6533b12d953774819d"
     },
     "www/assets/small-mammal-living-poster-840.webp": {
       "checksum": "e78e20a1ffd7915e15deb8e8047dbc72"
@@ -3443,7 +3443,7 @@
       "checksum": "eef94d4022f688e42fe2791cf38195b5"
     },
     "www/confirm.js": {
-      "checksum": "1322c9f6e528fbe9c586cf9128688d6c"
+      "checksum": "4c9d28a9f98a8072d95d741415a0b7b4"
     },
     "www/dialog-focus.js": {
       "checksum": "8f62d373fa194fc91c31a124a2ef33ed"
@@ -3458,7 +3458,7 @@
       "checksum": "03caa0fdc9353ecf3495715d7e5f11f5"
     },
     "www/styles.css": {
-      "checksum": "6ce24818ac82c9c6261dc1b5591221b1"
+      "checksum": "4158ed441834948c552dc56eff34ec63"
     },
     "www/vendor/confetti-1.9.2.browser.min.js": {
       "checksum": "9ffc3c59368462a9486359dfc5ed6ba8"

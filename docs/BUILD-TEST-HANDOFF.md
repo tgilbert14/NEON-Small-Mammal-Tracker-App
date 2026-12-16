@@ -2150,3 +2150,90 @@ Driver implication, and next action.
 - **Dialog focus (the last commit):** `www/dialog-focus.js`, the shared block version 4 (md5 `8f62d373fa194fc91c31a124a2ef33ed`), loaded in the `ui.R` head right after `www/pincards.js` with the same `asset_url()` cache-buster; `ci/phone.mjs` and `ci/README.md` are the suite template's, the openers are in `ci/app.conf`, and the Compare chain is `scripts/check_dialog_chain.mjs`.
 - **Next action:** the lead reviews the numbers and the open items on the draft pull request; a person
   merges when no refresh run is in progress.
+
+### 2026-12-15 - climate layer 2026-12-15, the monthly scan's exact p and 0.05 gate, the help popup's padding / [Claude]
+
+- **Starting state:** branch `fix/exact-scan-p` cut from `origin/main` `2dcc9e3` (PR #119 merged) in its
+  own worktree, a bounded worker for the lead (batch 2026-12-15: the every-app layer item first, then
+  the scan p and the help popup). The small mammal specialist's ruling on the p, accepted by the lead,
+  set the method and the gate.
+- **Changed files and classification:** shared layer (copy), page text, scan method and gate, checks,
+  docs. `data/` and the Atlas feed do not change.
+  - `R/climate.R`, `scripts/test_climate.R`: the 2026-12-15 release byte for byte (md5 `846fe21e...`,
+    `7d518b0a...`); `climate_nbsp()` also binds <, >, the two or-equal signs and their HTML names.
+  - `ui.R`: the Population tab's "Driver comparison" popover sentence holding "r = -0.50" goes through
+    `climate_nbsp()`; `scripts/test_climate_card.R` check 3 reads every statistic typed into `ui.R`.
+  - `R/helpers.R`: `env_corr_pvalue()` runs each of the ny - 1 circular shifts once, p =
+    (n_beat + 1) / (scored + 1); `nperm` and `seed` are removed (no caller needs them; every caller is
+    updated); it also returns `n_shifts`, `n_beat` and `p_floor`. `env_p_words()` and
+    `env_p_floor_words()` print it.
+  - `server.R`: `ENV_P_GATE` 0.05 with its reason; the card reads "shuffle-null p = 0.025 (best of 39;
+    the smallest 40 months allow)" and the ranking caption "top bar shuffle-null p = 0.025, the
+    smallest 40 months allow"; three decimals everywhere the p is shown, never 0.000.
+  - `scripts/test_helpers.R` (94, 5 new), `scripts/test_server.R` (73, 1 new; the literal 0.02 values
+    read `ENV_P_GATE`, and one check pins it at 0.05).
+  - `scripts/measure_env_null_calibration.R` (exact p, five sites, pooled rows),
+    `docs/audit-fixes/2026-12-15-env-null-calibration.md` (new; calibration, the 37-site table, limits),
+    the 2026-10-22 doc marked superseded, `docs/project-status.md`.
+  - `www/app.js`: `smtSwal()`; the "How it works" dialog (`www/confirm.js`) and the two "Couldn't save
+    the card" errors open through it. `scripts/check_popup_padding.mjs` (new, run by `ci/test.sh`).
+    `www/dialog-focus.js` is not touched.
+  - `manifest.json`: checksums (`node ci/manifest.mjs fix`).
+- **Measured** (`git archive` of `2dcc9e3` and of the branch, `SMT_LIVE=0`, no NEON token, outside
+  HTTP refused):
+
+  | | `2dcc9e3` | branch |
+  | --- | --- | --- |
+  | r or p statistics split across lines at 320, 375 and 390 px, SRER, JORN and STEI (every tab, the stat-card and climate dialogs, the five Population popovers) | 3 of 33: the popover's "r = -0.50" at 320 px at each site | 0 of 33 (0 of 48 with KONA) |
+  | scan p over the 46 bundles: sites with a p; a p of 0 | 37; 2 (STEI, KONA, printed 0.00) | 37; 0 (STEI 0.025, KONA 0.032) |
+  | P(p < gate) with no real link | gate 0.02 on the sampled p: 1.8 to 5.5% per cell, three sites (2026-10-22) | gate 0.05 on the exact p: 4.58% pooled over SRER, HARV, JORN; 4.15% over five sites (cells 1.25 to 7.25%) |
+  | `<body>` inline right padding after "How it works" closes, 1440 and 390 px | 24px and 12px; after 1440 to 390 px, 24 px right and 12 px left | none and none; after either resize, equal sides |
+  | scan p, seconds per site (median) | 0.21 | 0.03 |
+  | ranking caption at 320 px | its first characters cut off, 25 to 27 px left of the chart | the same, 25 to 33 px (SRER's "p = 0.675" is one digit longer); none at 390 px |
+  | console errors in these runs | 0 | 0 |
+
+  Card words against `2dcc9e3`: none change in the default view, none for any of the 193 driver picks
+  (149 show a card), and the auto overlay stays at the same 2 sites. STEI stays Strong, KONA Moderate.
+  The before and after p for the 37 sites is in the 2026-12-15 calibration doc.
+- **Commands and environment:** macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib 0.12.0), Node
+  24.20.0, Playwright 1.62.1 (Chromium 151.0.7922.34). `Rscript --vanilla
+  scripts/measure_env_null_calibration.R 400` (1 min 57 s). `BOOT_PORT=8817 bash ci/local.sh` PASS
+  (popup padding 4, ready signal 18, setter priority 3, helpers 94, server 73, climate 91 passed and 6
+  skipped, climate card 3, `verify_bundle.R` 64 passed and 0 failed, boot ok, phone ok, manifest 126
+  files match). Each new check fails on `2dcc9e3`, run from a copy of the old files beside the new
+  scripts: the gate pin and the three-decimal card (p 0.666 printed 0.67), the count over every shift
+  (0.110 against 5/36), exactly 1/36 (0), identical under another generator (0.110 then 0.116), never
+  0, the popover statistic, and the popup check (three direct `Swal.fire()` popups).
+- **Not verified:** WebKit and Firefox, a real phone, the deployed app, the two save-card error
+  popups in a browser (their path needs html-to-image to fail; the static check covers them), and
+  the scan's power.
+- **A picked driver's own p (the lead's addition, same day):** `env_driver_pvalue()` counts, from the
+  rotations `env_corr_pvalue()` already ran (now kept as `shift_best`, with the search's unrounded r
+  per driver and lag as `grid`), the rotations whose best |r| over the whole search reaches the
+  picked driver's own unrounded |r| at the lag its card shows; p = (n_beat + 1) / (scored + 1). A
+  pick reruns no rotation. The card's word, printed p, "smallest N months allow" words and faded
+  rail use it; the ranking caption uses the top bar's own p; the auto overlay keeps the top driver's
+  (`env_pval()`). Over the 46 bundles: all 149 picked cards are inside the search with the same
+  rounded r and months; no default card changes (44 of 44 top bars are the search's best, same p);
+  two picked words change, both at STEI, Moderate to Apparent: air temperature (lag 6, r +0.50, p
+  0.025 to 0.975) and plants flowering (lag 2, r +0.41, p 0.025 to 1.000). Tests that fail on
+  4724d1d: the hand count for a non-top driver on a two-driver fixture (0.333 against the top's
+  0.167) in `test_helpers.R`, and STEI with air temperature picked in `test_server.R` (the head
+  printed 0.025; with only the new helper added it still fails, so the card is what is tested).
+  The calibration doc has the section and table.
+- **The ranking's phone caption (the lead's addition, `www/styles.css` only):** it ends at the bars'
+  right edge and runs left; its longest line needs about 230 px, and at 320 px the chart was 228 px
+  wide, so 25 to 33 px were cut. Under 421 px the chart takes its card's side padding; under 361 px
+  the tab holding it keeps 12 px of side padding instead of 16 (taking the card padding alone gave
+  260 px, and SRER's line still started 2 px outside). Chromium, SRER, STEI and KONA: at 320 px the
+  chart is 268 px and the caption starts 6 to 14 px inside it; at 375 and 390 px, 53 to 76 px
+  inside; at 1440 px nothing moves; the page never scrolls sideways; no console errors. No CI check
+  guards it (the phone check is a suite copy).
+- **Open items for the lead:** (1) DELA's air temperature card is shown at lag 7 (r +0.233)
+  although lag 6 has r -0.234: `env_corr_scan()` compares each lag with the best so far rounded to
+  two decimals. Not changed. (2) Ground Beetle keeps its own `env_corr_pvalue()` (99 draws, gate
+  0.05), not touched here. (3) SRER's caption keeps 6 px to spare at 320 px in Rubik; a wider
+  fallback font would eat into it.
+- **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
+- **Next action:** green CI on the draft pull request, then the lead reviews; a person merges when no
+  refresh run is in progress.

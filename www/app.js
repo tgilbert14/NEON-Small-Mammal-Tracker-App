@@ -289,6 +289,32 @@ function smtFocusHeroOnNextRender() {
 //  downloadHandler — output$reportPdf, via the hero downloadLink — so the old
 //  browser-print path (smtPrintReport) has been removed.)
 
+// ---- SweetAlert2 popups hand the page its own right padding back ----------
+// While a popup is open, SweetAlert2 pads <body> on the right for the scrollbar
+// it hides. On close it writes the padding it measured at open time back as an
+// inline style instead of removing it: 24 px (bslib's page padding) on a wide
+// screen, 12 px (the phone rule in styles.css) at 420 px or less. An inline
+// style outranks the stylesheet, so after "How it works" the page kept that
+// padding at any later width (24 px on a phone after a resize or a turn), and
+// the shared dialog block (dialog-focus.js) then took it for the page's own.
+// Every popup here opens through smtSwal(), which gives <body> back the inline
+// value it had before the first popup opened, once the last one has closed.
+// Toasts are left alone: SweetAlert2 pads the page only for a popup.
+var smtSwalPad = null;
+function smtSwal(opts) {
+  if (!Swal.isVisible()) smtSwalPad = document.body.style.getPropertyValue("padding-right");
+  var after = opts.didClose;
+  opts.didClose = function () {
+    if (smtSwalPad !== null && !Swal.isVisible()) {
+      if (smtSwalPad) document.body.style.setProperty("padding-right", smtSwalPad);
+      else document.body.style.removeProperty("padding-right");
+      smtSwalPad = null;
+    }
+    if (typeof after === "function") return after.apply(this, arguments);
+  };
+  return Swal.fire(opts);
+}
+
 // ---- save the dossier trading card as a PNG (html-to-image) --------------
 function smtSaveCard() {
   var node = document.getElementById("smtCardNode");
@@ -297,7 +323,7 @@ function smtSaveCard() {
   // wifi / ad-blocker). The user tapped "Save card" — tell them why nothing happened.
   if (typeof htmlToImage === "undefined") {
     var _m = "A file the export needs did not load. Check your network or ad-blocker, then reload.";
-    if (typeof Swal !== "undefined") Swal.fire({ icon: "error", title: "Couldn't save the card",
+    if (typeof Swal !== "undefined") smtSwal({ icon: "error", title: "Couldn't save the card",
       text: _m, confirmButtonColor: "#1f78c4" });
     else window.alert(_m);
     return;
@@ -314,7 +340,7 @@ function smtSaveCard() {
       a.click();
     })
     .catch(function () {
-      if (typeof Swal !== "undefined") Swal.fire({ icon: "error", title: "Couldn't save the card",
+      if (typeof Swal !== "undefined") smtSwal({ icon: "error", title: "Couldn't save the card",
         text: "Try again, or screenshot it instead.", confirmButtonColor: "#1f78c4" });
     });
 }

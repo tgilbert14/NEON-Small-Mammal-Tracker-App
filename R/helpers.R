@@ -2633,18 +2633,25 @@ env_corr_all <- function(d, env, max_lag = 12) {
 # candidate correlations. Best-of-65 |r| is upward-biased: some lag x driver combo
 # will look strong by chance alone. This computes a CIRCULAR-SHIFT null (the same
 # family as seasonal_env.R's .seas_adj_p): rotate the deseasonalized monthly CPUE
-# anomaly series by a random offset — which PRESERVES its serial structure and
-# seasonal-anomaly distribution while breaking any true alignment to the drivers —
-# re-run the FULL scan, take the best |r|, and repeat. p = fraction of null runs
-# whose best-|r| meets or beats the observed best-|r|. A ~1-yr granivore seed-crop
-# lag is a REAL mechanism, so no lag is penalized on length; only the search-space
-# (many combos) and annual autocorrelation are penalized. seed 11 = stable.
+# anomaly series by an offset, which PRESERVES its serial structure and
+# seasonal-anomaly distribution while breaking any true alignment to the drivers,
+# re-run the FULL scan and take the best |r|. A series of ny months has exactly
+# ny - 1 such shifts, so every one is run once (2026-12-15; it used to draw 500
+# shifts with replacement from those ny - 1, which could read 0). n_beat = the
+# shifts whose best |r| meets the observed best |r| (to 1e-9), among the shifts
+# that could be scored; p = (n_beat + 1) / (scored + 1), the observed order
+# counted as one. It needs no seed and no draw count, is the same on every call,
+# and is never 0: its smallest value is 1 / (scored + 1), which is 1 / ny when
+# every shift scores (0.025 for 40 months). A ~1-yr granivore seed-crop lag is a
+# REAL mechanism, so no lag is penalized on length; only the search-space (many
+# combos) and annual autocorrelation are penalized.
 #
 # Returns list(p, n_search = combos actually evaluated, n_match = observed best n,
 # n_months = length of the shifted series, r_obs = the unrounded observed best r,
-# layer, lag) or NULL. Needs a ~24-month coverage floor for the shift to have
-# room to break alignment (below it the rotation barely moves and the null is
-# meaningless -> p = NA, "too short to test").
+# layer, lag, n_shifts = shifts scored, n_beat, p_floor = the smallest p these
+# shifts allow) or NULL. Needs a ~24-month coverage floor for the shift to
+# have room to break alignment (below it the rotation barely moves and the null
+# is meaningless -> p = NA, "too short to test").
 #
 # The observed statistic is the UNROUNDED best |r| from the same scan the null
 # runs (env_corr_scan() rounds r to 2 dp for display; comparing a rounded
@@ -2656,8 +2663,7 @@ env_corr_all <- function(d, env, max_lag = 12) {
 # is for calibration runs on synthetic responses. Either series loses the
 # months whose calendar month no other year trapped (.keep_compared_months()),
 # as env_corr_scan()'s does.
-env_corr_pvalue <- function(d, env, max_lag = 12, nperm = 500, min_months = 24,
-                            series = NULL, seed = 11L) {
+env_corr_pvalue <- function(d, env, max_lag = 12, min_months = 24, series = NULL) {
   if (is.null(env)) return(NULL)
   m <- if (!is.null(series)) as.data.frame(series)[, c("date", "cpue")] else
     if (is.null(d)) NULL else .mam_cpue_series(d)
@@ -2710,15 +2716,73 @@ env_corr_pvalue <- function(d, env, max_lag = 12, nperm = 500, min_months = 24,
   b <- which.max(abs(r0))
   obs <- abs(r0[b])
   out <- list(p = NA_real_, n_search = length(grid), n_match = length(grid[[b]]$im),
-              n_months = ny, r_obs = r0[b], layer = glayer[b], lag = glag[b])
+              n_months = ny, r_obs = r0[b], layer = glayer[b], lag = glag[b],
+              n_shifts = 0L, n_beat = NA_integer_, p_floor = NA_real_,
+              # each driver x lag in the search, its unrounded r and its months,
+              # for env_driver_pvalue()
+              grid = data.frame(layer = glayer, lag = glag, r = r0,
+                                n = vapply(grid, function(g) length(g$im), integer(1)),
+                                stringsAsFactors = FALSE),
+              shift_best = numeric(0))
   if (ny < min_months) return(out)
-  perm_best <- .with_seed(seed, replicate(nperm, {
-    k <- sample.int(ny - 1L, 1L)
+  # every shift of 1 to ny - 1 months, once
+  shift_best <- vapply(seq_len(ny - 1L), function(k) {
     rr <- scan_r(y[((seq_len(ny) - 1L + k) %% ny) + 1L])
     if (all(is.na(rr))) NA_real_ else max(abs(rr), na.rm = TRUE)
-  }))
-  out$p <- round(mean(perm_best >= obs - 1e-9, na.rm = TRUE), 3)
+  }, numeric(1))
+  scored <- sum(!is.na(shift_best))
+  if (!scored) return(out)
+  n_beat <- sum(shift_best >= obs - 1e-9, na.rm = TRUE)
+  out$n_shifts <- scored
+  out$n_beat <- as.integer(n_beat)
+  out$p <- (n_beat + 1) / (scored + 1)
+  out$p_floor <- 1 / (scored + 1)
+  # each shift's best |r| over the whole search, kept so a driver's own p
+  # needs no new shifts
+  out$shift_best <- shift_best
   out
+}
+
+# env_driver_pvalue(): the scan's p for one driver at one lag, as its card shows
+# it (2026-12-15). It reuses the shifts env_corr_pvalue() ran: each shift's best
+# |r| is over the whole search, so the p is corrected for the search. n_beat =
+# the shifts whose best |r| reaches this driver's own unrounded |r| at this lag
+# (to 1e-9); p = (n_beat + 1) / (scored + 1). For the top driver at its lag it
+# is env_corr_pvalue()'s p; for any other it is at least that. Returns `pv` with
+# this driver's p, n_beat, r_obs, layer, lag and n_match (so env_p_words() reads
+# it), or NULL when that driver and lag are not in the search. Where the series
+# is too short for a p, the p stays NA.
+env_driver_pvalue <- function(pv, layer, lag) {
+  g <- if (is.null(pv)) NULL else pv$grid
+  if (is.null(g) || is.null(layer) || is.null(lag) || length(lag) != 1L || is.na(lag)) return(NULL)
+  i <- which(g$layer == layer & g$lag == as.integer(lag))
+  if (length(i) != 1L || !is.finite(g$r[i])) return(NULL)
+  out <- pv
+  out$layer <- layer; out$lag <- as.integer(lag); out$r_obs <- g$r[i]; out$n_match <- g$n[i]
+  if (!is.finite(pv$p %||% NA_real_)) return(out)
+  n_beat <- sum(pv$shift_best >= abs(g$r[i]) - 1e-9, na.rm = TRUE)
+  out$n_beat <- as.integer(n_beat)
+  out$p <- (n_beat + 1) / (pv$n_shifts + 1)
+  out
+}
+
+# The scan's p as a page prints it: three decimals, never 0.000. Where no shift
+# reaches the observed link, the p is the smallest the series allows, and
+# env_p_floor_words() says so in plain words ("the smallest 40 months allow";
+# "the smallest 37 shifts allow" if a shift could not be scored). env_p_words()
+# gives "p = 0.025, the smallest 40 months allow". Each is NULL when there is no
+# p (or, for the floor, when some shift reached the observed link). `pv` is
+# env_corr_pvalue()'s list.
+env_p_floor_words <- function(pv) {
+  if (is.null(pv) || !is.finite(pv$p %||% NA_real_) || !identical(pv$n_beat, 0L)) return(NULL)
+  if (identical(as.integer(pv$n_shifts), as.integer(pv$n_months) - 1L))
+    sprintf("the smallest %d months allow", as.integer(pv$n_months))
+  else sprintf("the smallest %d shifts allow", as.integer(pv$n_shifts))
+}
+env_p_words <- function(pv) {
+  if (is.null(pv) || !is.finite(pv$p %||% NA_real_)) return(NULL)
+  fl <- env_p_floor_words(pv)
+  paste0(sprintf("p = %.3f", pv$p), if (!is.null(fl)) paste0(", ", fl))
 }
 
 # ---------------------------------------------------------------------------

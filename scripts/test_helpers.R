@@ -619,11 +619,85 @@ set.seed(5); yv <- rnorm(36); xv <- 0.5 * yv + rnorm(36)
 ev_fx <- data.frame(date = cd, precip_mm = xv)
 for (nm in setdiff(vapply(ENV_LAYERS, `[[`, "", "col"), "precip_mm")) ev_fx[[nm]] <- NA_real_
 st <- .Random.seed
-ep <- env_corr_pvalue(NULL, ev_fx, max_lag = 0, nperm = 50, series = data.frame(date = cd, cpue = yv))
+ep <- env_corr_pvalue(NULL, ev_fx, max_lag = 0, series = data.frame(date = cd, cpue = yv))
 ds <- function(v) v - as.numeric(tapply(v, as.integer(format(cd, "%m")), mean)[as.character(as.integer(format(cd, "%m")))])
 check(abs(ep$r_obs - stats::cor(ds(yv), ds(xv))) < 1e-12 && ep$r_obs != round(ep$r_obs, 2) &&
         is.finite(ep$p) && identical(.Random.seed, st),
-      "env_corr_pvalue compares the null with the unrounded observed r and restores the RNG")
+      "env_corr_pvalue compares the null with the unrounded observed r and leaves the RNG as it was")
+
+# 2026-12-15: the p runs every circular shift of the months once: n_beat of the
+# ny - 1 shifts reach the observed best |r|, and p = (n_beat + 1) / ny. The three
+# checks below fail on 2dcc9e3, which drew 500 shifts with replacement.
+# (a) It is that count exactly: an independent count over the 35 shifts of this
+# 36-month fixture, 5/36 = 0.139 (2dcc9e3: 0.110, the share of 500 draws).
+yd <- ds(yv); xd <- ds(xv); obs_fx <- abs(stats::cor(yd, xd))
+nb_fx <- sum(vapply(1:35, function(k) abs(stats::cor(yd[((0:35 + k) %% 36) + 1], xd)) >= obs_fx - 1e-9, logical(1)))
+check(identical(ep$n_shifts, 35L) && identical(ep$n_beat, as.integer(nb_fx)) && identical(ep$p, (nb_fx + 1) / 36),
+      sprintf("the scan's p is the count over every shift: %d of 35 shifts reach |r| %.3f, p = %d/36", nb_fx, obs_fx, nb_fx + 1L))
+# (b) A series that no shift reaches (the response equals the driver, r = 1)
+# gets exactly 1/ny, the smallest p 36 months allow, and says so (2dcc9e3: 0).
+ev_eq <- ev_fx; ev_eq$precip_mm <- yv
+ep_eq <- env_corr_pvalue(NULL, ev_eq, max_lag = 0, series = data.frame(date = cd, cpue = yv))
+check(identical(ep_eq$n_beat, 0L) && identical(ep_eq$p, 1 / 36) && identical(ep_eq$p_floor, 1 / 36) &&
+        identical(env_p_words(ep_eq), "p = 0.028, the smallest 36 months allow"),
+      "a series that no shift reaches gets exactly 1/36, printed \"p = 0.028, the smallest 36 months allow\"")
+# (c) Repeat calls are identical, whatever the random-number generator: no draw
+# is made (2dcc9e3 gave 0.110 here and 0.116 under L'Ecuyer-CMRG). And the
+# p is never 0: 40 random responses against the same driver, each at or above
+# 1/36, none printed as 0.000.
+rk <- RNGkind()
+suppressWarnings(RNGkind("L'Ecuyer-CMRG"))
+ep_rk <- env_corr_pvalue(NULL, ev_fx, max_lag = 0, series = data.frame(date = cd, cpue = yv))
+do.call(RNGkind, as.list(rk))
+check(identical(ep_rk, ep) &&
+        identical(env_corr_pvalue(NULL, ev_fx, max_lag = 0, series = data.frame(date = cd, cpue = yv)), ep),
+      "repeat calls give the identical result, under another random-number generator too")
+set.seed(29); rand_p <- vapply(1:40, function(i)
+  env_corr_pvalue(NULL, ev_fx, max_lag = 0, series = data.frame(date = cd, cpue = rnorm(36)))$p, numeric(1))
+check(all(c(rand_p, ep_eq$p) >= 1 / 36) && !any(grepl("0.000", vapply(c(rand_p, ep_eq$p), function(p)
+        env_p_words(list(p = p, n_beat = 1L, n_shifts = 35L, n_months = 36L)), ""), fixed = TRUE)),
+      sprintf("the p is never 0: 41 series, smallest %.3f (1/36 = %.3f)", min(c(rand_p, ep_eq$p)), 1 / 36))
+check(identical(env_p_words(list(p = 1 / 30, n_beat = 0L, n_shifts = 29L, n_months = 36L)),
+                "p = 0.033, the smallest 29 shifts allow") &&
+        identical(env_p_words(list(p = 0.3, n_beat = 10L, n_shifts = 35L, n_months = 36L)), "p = 0.300") &&
+        is.null(env_p_words(list(p = NA_real_, n_beat = NA_integer_, n_shifts = 0L, n_months = 20L))) &&
+        is.null(env_p_floor_words(list(p = 0.3, n_beat = 10L, n_shifts = 35L, n_months = 36L))),
+      "the printed p: three decimals; the smallest-p words only where no shift reached the link; nothing without a p")
+
+# 2026-12-15: a driver's own p. Two drivers, rain (the top) and temperature;
+# each shift's best |r| is over both, so temperature's p counts the shifts whose
+# best |r| reaches temperature's own |r|, independently counted here. It is at
+# least the top driver's p, and here larger. Fails on 4724d1d, which had no
+# per-driver p (every card printed the top driver's).
+el_keep <- ENV_LAYERS
+ENV_LAYERS <- list(precip = list(col = "precip_mm", label = "Precipitation", unit = "mm/mo", color = "#2f7fb5"),
+                   temp = list(col = "temp_c", label = "Air temperature", unit = "C", color = "#d9480f"))
+set.seed(14); tv <- 0.3 * yv + rnorm(36)
+ev2 <- data.frame(date = cd, precip_mm = xv, temp_c = tv)
+ep2 <- env_corr_pvalue(NULL, ev2, max_lag = 0, series = data.frame(date = cd, cpue = yv))
+td <- ds(tv); r_t <- stats::cor(yd, td)
+best_k <- vapply(1:35, function(k) {
+  ys <- yd[((0:35 + k) %% 36) + 1]
+  max(abs(stats::cor(ys, xd)), abs(stats::cor(ys, td)))
+}, numeric(1))
+p_hand_t <- (sum(best_k >= abs(r_t) - 1e-9) + 1) / 36
+p_hand_top <- (sum(best_k >= max(abs(r_t), obs_fx) - 1e-9) + 1) / 36
+has_dp <- exists("env_driver_pvalue", mode = "function")
+dp_t <- if (has_dp) env_driver_pvalue(ep2, "temp", 0L) else NULL
+dp_top <- if (has_dp) env_driver_pvalue(ep2, ep2$layer, ep2$lag) else NULL
+check(identical(ep2$layer, "precip") && identical(ep2$p, p_hand_top) &&
+        !is.null(dp_top) && identical(dp_top$p, ep2$p) &&
+        !is.null(dp_t) && identical(dp_t$p, p_hand_t) && dp_t$p >= ep2$p && dp_t$p > ep2$p &&
+        identical(dp_t$r_obs, r_t) && identical(dp_t$n_beat, as.integer(round(p_hand_t * 36)) - 1L),
+      sprintf("a non-top driver's own p is the count over every shift: temperature %s (by hand %d/36), rain, the top, %s",
+              if (is.null(dp_t)) "none" else sprintf("%.3f", dp_t$p), as.integer(round(p_hand_t * 36)), format(round(ep2$p, 3))))
+ep2_short <- env_corr_pvalue(NULL, ev2, max_lag = 0, series = data.frame(date = cd, cpue = yv), min_months = 100)
+check(has_dp && is.null(env_driver_pvalue(ep2, "temp", 3L)) && is.null(env_driver_pvalue(ep2, "fruit", 0L)) &&
+        is.null(env_driver_pvalue(NULL, "temp", 0L)) &&
+        !is.null(env_driver_pvalue(ep2_short, "temp", 0L)) && is.na(env_driver_pvalue(ep2_short, "temp", 0L)$p) &&
+        identical(length(ep2$shift_best), 35L),
+      "a driver's p: none for a driver or lag outside the search; NA where the series is too short; the 35 shifts kept")
+ENV_LAYERS <- el_keep
 
 # The monthly scan leaves out a month whose calendar month no other year
 # trapped (2026-12-09): 23 trapped months, December in 2016 only. Its
@@ -639,7 +713,7 @@ sm_env <- data.frame(date = seq(as.Date("2016-01-01"), by = "month", length.out 
                                    25, 15, 45, 35, 65, 55, 85, 75, 105, 95, 125, 115))
 for (nm in setdiff(vapply(ENV_LAYERS, `[[`, "", "col"), "precip_mm")) sm_env[[nm]] <- NA_real_
 sm_sc <- env_corr_scan(sm_d, sm_env, "precip", max_lag = 0)
-sm_pv <- env_corr_pvalue(sm_d, sm_env, max_lag = 0, nperm = 20, min_months = 100)
+sm_pv <- env_corr_pvalue(sm_d, sm_env, max_lag = 0, min_months = 100)
 check(nrow(.mam_cpue_series(sm_d)) == 23L && !is.null(sm_sc) && sm_sc$n == 22L &&
         !is.null(sm_pv) && sm_pv$n_months == 22L && sm_pv$n_match == 22L,
       sprintf("the monthly scan leaves out a calendar month trapped in one year only: %s of 23 months matched",

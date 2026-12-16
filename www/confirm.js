@@ -20,7 +20,9 @@ $(document).ready(function () {
       );
       return;
     }
-    Swal.fire({
+    // smtSwal() (www/app.js): Swal.fire() that gives the page its own right
+    // padding back when the popup closes
+    smtSwal({
       title: "🐾 How this works",
       width: 640,
       html:

@@ -238,6 +238,24 @@ body {
   .ec-dir { margin-left: 0; flex-basis: 100%; }
 }
 
+/* The driver ranking's phone caption (server.R, output$envDriverRank) ends at
+   the bars' right edge and runs left into the label gutter; its longest line
+   needs about 230 px. At 320 px the chart was 228 px wide, inside its card's
+   side padding and the tab's, so the first characters were cut off
+   (2026-12-15). Under 421 px the chart takes its card's side padding; under
+   361 px the tab holding it keeps 12 px of side padding instead of 16. */
+@media (max-width: 420px) {
+  #envDriverRank {
+    margin-left: calc(-1 * var(--bs-card-spacer-x, 1rem));
+    margin-right: calc(-1 * var(--bs-card-spacer-x, 1rem));
+    width: calc(100% + 2 * var(--bs-card-spacer-x, 1rem)) !important;
+    max-width: none;
+  }
+}
+@media (max-width: 360px) {
+  #mainTabsWrap .tab-pane > .card-body:has(#envDriverRank) { padding-left: 12px; padding-right: 12px; }
+}
+
 /* compact "answer up front" banner atop a data-heavy chart card (insight_banner) */
 .chart-insight { display: flex; align-items: center; gap: 9px; margin: 0 0 12px;
   padding: 9px 13px; border: 1px solid var(--line); border-left: 4px solid var(--ci-rail, var(--muted));

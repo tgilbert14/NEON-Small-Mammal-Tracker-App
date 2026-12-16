@@ -10,6 +10,9 @@ node scripts/check_cover.mjs
 node scripts/check_in_app_landing.mjs
 # Dialog titles and site codes stay readable on the header bar in both themes.
 node scripts/check_dialog_header.mjs
+# A SweetAlert2 popup ("How it works") gives the page its own right padding
+# back when it closes: every popup opens through smtSwal() in www/app.js.
+node scripts/check_popup_padding.mjs
 # Focus goes back to the control that opened a dialog (www/dialog-focus.js):
 # ci/phone.mjs checks the openers in ci/app.conf. A dialog opened from inside a
 # dialog (Compare, then "Detection is not abundance") is checked by
