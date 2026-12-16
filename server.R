@@ -36,10 +36,16 @@ neon_notes_ui <- function(notes, title, class = "neon-notes") {
       })))
 }
 
-# Significance gate for the monthly driver dredge (circular-shift null). The
-# null is anti-conservative at 0.05 (docs/audit-fixes/2026-10-22-env-null-calibration.md),
-# so a driver verdict, its rail and the detection auto-overlay need p < 0.02.
-ENV_P_GATE <- 0.02
+# Significance gate for the monthly driver dredge (circular-shift null): a
+# driver verdict, its rail and the detection auto-overlay need p < ENV_P_GATE.
+# The p counts every shift of the months exactly (env_corr_pvalue()), so it is
+# read at the ordinary level. With no real link it falls under 0.05 in 4.6% of
+# runs pooled over SRER, HARV and JORN (4.2% over five sites, 400 runs per cell,
+# cells from 1.25% to 7.25%; docs/audit-fixes/2026-12-15-env-null-calibration.md).
+# The gate was 0.02 while the p was drawn from 500 random shifts
+# (2026-10-22-env-null-calibration.md); on the exact p, 0.02 would let no series
+# under 51 months pass at all. Set on that calibration, not on which sites pass.
+ENV_P_GATE <- 0.05
 
 server <- function(input, output, session) {
 
@@ -367,7 +373,7 @@ server <- function(input, output, session) {
     dir    <- if (pos) "higher" else "lower"
     # Significance gate: |r| alone is best-of-65 (5 drivers x 13 lags), an upward-
     # biased dredge. Downgrade the verdict word to "Apparent link" whenever the
-    # circular-shift null can't reject chance (p >= ENV_P_GATE = 0.02, see the
+    # circular-shift null can't reject chance (p >= ENV_P_GATE, see the
     # calibration doc named at ENV_P_GATE), however large |r|.
     pv     <- env_pval()
     p_val  <- if (!is.null(pv)) pv$p else NA_real_
@@ -404,8 +410,11 @@ server <- function(input, output, session) {
         tags$span(class = "ec-meta",
           title = sprintf("shuffle-null p from re-scanning the best of %s driver\U00D7lag combos",
                           if (!is.null(pv)) as.character(pv$n_search) else "many"),
-          if (is.finite(p_val)) HTML(climate_nbsp(sprintf("shuffle-null <b>p = %.2f</b>%s", p_val,
-              if (!is.null(pv)) sprintf(" (best of %d)", pv$n_search) else "")))
+          # three decimals, and where no shift of the months reaches this link,
+          # the plain fact that the p is the smallest the series allows
+          if (is.finite(p_val)) HTML(climate_nbsp(sprintf("shuffle-null <b>p = %.3f</b> (best of %d%s)",
+              p_val, pv$n_search,
+              if (is.null(env_p_floor_words(pv))) "" else paste0("; ", env_p_floor_words(pv)))))
           else "series too short for a p"),
         tags$span(class = paste("ec-meta ec-dir", if (pos) "ec-sgn-pos" else "ec-sgn-neg"),
           HTML(sprintf("higher \U2192 <b>%s</b> catch rate", dir)))))
@@ -613,9 +622,9 @@ server <- function(input, output, session) {
     # caveats stacked on short lines (the speciesBar pattern)
     narrow <- isTRUE(chart_width("envDriverRank") < 500)
     p_note <- if (!is.null(pv) && is.finite(pv$p)) {
-      if (narrow) sprintf("<br>top bar p = %.2f%s", pv$p,
+      if (narrow) sprintf("<br>top bar %s%s", env_p_words(pv),
                           if (pv$p >= ENV_P_GATE) ", apparent: does not beat chance" else "")
-      else sprintf(" · top bar shuffle-null p = %.2f%s", pv$p,
+      else sprintf(" · top bar shuffle-null %s%s", env_p_words(pv),
                    if (pv$p >= ENV_P_GATE) " (apparent: it does not beat chance)" else "")
     } else if (!is.null(pv)) {
       if (narrow) "<br>series too short for a p" else " · series too short for a p"
@@ -3827,8 +3836,8 @@ server <- function(input, output, session) {
   # The driver overlaid on the detection plot: the sidebar pick if any, else the
   # auto best-match (top of the ranking, |r| >= 0.2). Shared so the °F/°C toggle's
   # visibility and the plot agree on what's currently shown.
-  # The auto pick also needs the dredge's circular-shift p < ENV_P_GATE (0.02,
-  # calibrated); otherwise nothing is overlaid and the plot says so.
+  # The auto pick also needs the dredge's circular-shift p < ENV_P_GATE
+  # (calibrated); otherwise nothing is overlaid and the plot says so.
   detect_overlay <- reactive({
     es <- env_sel()
     if (!is.null(es)) return(c(es, list(auto = FALSE)))

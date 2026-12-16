@@ -189,19 +189,26 @@ shiny::testServer(server, {
           grepl("^[0-9] of 6 year-pairs so far\\.$", soap$caveat),
         "a site with under 6 year-pairs shows no correlation")
 
-  # item B2: the driver gate is p < 0.02, and the detection auto-overlay obeys it
-  check(identical(ENV_P_GATE, 0.02), "monthly driver gate is p < 0.02 (calibrated)")
+  # item B2: the driver gate is p < ENV_P_GATE, and the detection auto-overlay
+  # obeys it. The gate is 0.05 on the exact circular-shift p (2026-12-15,
+  # docs/audit-fixes/2026-12-15-env-null-calibration.md); it was 0.02 on the
+  # p drawn from 500 random shifts.
+  check(identical(ENV_P_GATE, 0.05), "monthly driver gate is p < 0.05 on the exact shift p (calibrated)")
   pv <- env_pval()
   ov <- detect_overlay()
   if (is.null(pv) || !is.finite(pv$p) || pv$p >= ENV_P_GATE) {
-    check(is.null(ov), sprintf("no auto overlay when the dredge p (%s) is not below 0.02",
-                               if (is.null(pv)) "NA" else format(round(pv$p, 3))))
+    check(is.null(ov), sprintf("no auto overlay when the dredge p (%s) is not below %s",
+                               if (is.null(pv)) "NA" else format(round(pv$p, 3)), ENV_P_GATE))
   } else {
-    check(isTRUE(ov$auto), "auto overlay present when the dredge p is below 0.02")
+    check(isTRUE(ov$auto), sprintf("auto overlay present when the dredge p is below %s", ENV_P_GATE))
   }
   en <- html_of(output$envCorrNote$html)
   if (!is.null(pv) && is.finite(pv$p) && pv$p >= ENV_P_GATE)
-    check(grepl("Apparent", en, fixed = TRUE), "a driver at p >= 0.02 reads as Apparent")
+    check(grepl("Apparent", en, fixed = TRUE), sprintf("a driver at p >= %s reads as Apparent", ENV_P_GATE))
+  # the card prints the p to three decimals (fails on 2dcc9e3: "p = 0.67")
+  check(!is.null(pv) && is.finite(pv$p) &&
+          grepl(sprintf("p%s=%s%.3f</b> (best of %d", intToUtf8(160L), intToUtf8(160L), pv$p, pv$n_search), en, fixed = TRUE),
+        sprintf("the scan card prints the p to three decimals (p = %.3f at SRER)", if (is.null(pv)) NA else pv$p))
 
   # item B4: the three QC downloads write non-empty CSVs at SRER
   csv_rows <- function(path) nrow(utils::read.csv(path, stringsAsFactors = FALSE))
