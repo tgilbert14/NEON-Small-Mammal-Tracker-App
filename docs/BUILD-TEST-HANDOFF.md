@@ -2221,12 +2221,19 @@ Driver implication, and next action.
   0.167) in `test_helpers.R`, and STEI with air temperature picked in `test_server.R` (the head
   printed 0.025; with only the new helper added it still fails, so the card is what is tested).
   The calibration doc has the section and table.
-- **Open items for the lead:** (1) The 320 px ranking caption: stopped, see the pull request; a
-  CSS-only fix does not fit it (measured: with the chart taking the inner card's 16 px side
-  padding the chart is 260 px wide and SRER's line still starts 2 px outside it). (2) DELA's air
-  temperature card is shown at lag 7 (r +0.233) although lag 6 has r -0.234: `env_corr_scan()`
-  compares each lag with the best so far rounded to two decimals. Not changed. (3) Ground Beetle
-  keeps its own `env_corr_pvalue()` (99 draws, gate 0.05), not touched here.
+- **The ranking's phone caption (the lead's addition, `www/styles.css` only):** it ends at the bars'
+  right edge and runs left; its longest line needs about 230 px, and at 320 px the chart was 228 px
+  wide, so 25 to 33 px were cut. Under 421 px the chart takes its card's side padding; under 361 px
+  the tab holding it keeps 12 px of side padding instead of 16 (taking the card padding alone gave
+  260 px, and SRER's line still started 2 px outside). Chromium, SRER, STEI and KONA: at 320 px the
+  chart is 268 px and the caption starts 6 to 14 px inside it; at 375 and 390 px, 53 to 76 px
+  inside; at 1440 px nothing moves; the page never scrolls sideways; no console errors. No CI check
+  guards it (the phone check is a suite copy).
+- **Open items for the lead:** (1) DELA's air temperature card is shown at lag 7 (r +0.233)
+  although lag 6 has r -0.234: `env_corr_scan()` compares each lag with the best so far rounded to
+  two decimals. Not changed. (2) Ground Beetle keeps its own `env_corr_pvalue()` (99 draws, gate
+  0.05), not touched here. (3) SRER's caption keeps 6 px to spare at 320 px in Rubik; a wider
+  fallback font would eat into it.
 - **Driver implication:** NONE / NO DRIVER BYTE CHANGE.
 - **Next action:** green CI on the draft pull request, then the lead reviews; a person merges when no
   refresh run is in progress.
