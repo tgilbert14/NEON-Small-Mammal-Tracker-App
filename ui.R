@@ -413,7 +413,7 @@ ui <- bslib::page_fillable(
                 p("For every co-located driver, we scan lags 0–12 months and keep the ", tags$b("strongest correlation"), " with monthly catch-per-effort."),
                 p("Bars show that best correlation (sign = direction); the label is the lag at which it peaks. A long bar is a lead to look at. It does not name this site's main driver; that is the card above, which is stated before any test."),
                 p(tags$b("Reading the r-value:"), " r runs from -1 to +1 and measures how tightly two things move together: near the ends they rise and fall in near-lockstep, near 0 they barely relate. The ", tags$b("sign is the direction"), ": “+” means more driver → more animals, “−” means more driver → fewer."),
-                p("It is ", tags$b("not"), " the percentage of the population explained; that is ", tags$b("r²"), ", the square of r (so r = -0.50 means about a quarter, 0.25, of the month-to-month swings line up). With only a handful of months and many lags scanned, read r as a ", tags$b("lead worth a closer look"), ", not a proven cause."),
+                p("It is ", tags$b("not"), " the percentage of the population explained; that is ", tags$b("r²"), climate_nbsp(", the square of r (so r = -0.50 means about a quarter, 0.25, of the month-to-month swings line up). With only a handful of months and many lags scanned, read r as a "), tags$b("lead worth a closer look"), ", not a proven cause."),
                 p(class = "pop-caveat", bs_icon("exclamation-triangle"),
                   " A longer bar isn't proof of cause: drivers correlate with each other, and scanning many lags can flag a strong match by chance. Treat this as a ranking of leads to investigate."))),
             uiOutput("envCorrNote"),

@@ -3407,7 +3407,7 @@
       "checksum": "dbf18f5b90a3352d05840dce91119a23"
     },
     "R/climate.R": {
-      "checksum": "e30e92d58be7e82d2385a4f0835c29c4"
+      "checksum": "846fe21e1f6d1747f0d8a24e6c3075b3"
     },
     "R/helpers.R": {
       "checksum": "309839d862518ffd8161b74f1302da31"
@@ -3428,7 +3428,7 @@
       "checksum": "18e3034b708fb903959ffcfeeb1e746a"
     },
     "ui.R": {
-      "checksum": "5c9593f2491e4babc3bcd7d6345665b3"
+      "checksum": "63b5c9c8eae4d157189ee64cd25b84d1"
     },
     "www/app.js": {
       "checksum": "6a5a9dbd08a4a94757c555d3f2b1daea"

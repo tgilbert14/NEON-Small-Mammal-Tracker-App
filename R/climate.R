@@ -1103,11 +1103,13 @@ climate_card_lines <- function(test, noun, plural = tolower(noun), up = "was hig
 # ---- card text on a page ----------------------------------------------------------------------
 # The card's sentences stay plain text: every export, PDF, copy and test reads them with plain
 # spaces. Where an app turns a line into HTML, climate_nbsp(line) keeps a statistic on one line of
-# a narrow screen: a no-break space (U+00A0) on each side of the "=" in "r = +0.65" and
-# "p = 0.12", and between a number and "°C" ("16 °C"). Nothing else changes, a second call
+# a narrow screen: a no-break space (U+00A0) on each side of the sign in "r = +0.65",
+# "p = 0.12", "p < 0.001" and "p ≥ 0.05" (=, <, >, ≤, ≥, or the HTML names &lt; &gt; &le; &ge;),
+# and between a number and "°C" ("16 °C"). Nothing else changes, a second call
 # changes nothing more, and anything but a character vector comes back as it was. Call it on the
 # text a page shows, never on text that is copied, written to a CSV or set in a PDF.
 .CLIM_NBSP <- intToUtf8(160L)
+.CLIM_STAT_SIGN <- paste0("(=|<|>|", intToUtf8(8804L), "|", intToUtf8(8805L), "|&lt;|&gt;|&le;|&ge;)")
 .CLIM_DEG_C <- paste0(intToUtf8(176L), "C")
 climate_nbsp <- function(x) {
   if (!is.character(x) || !length(x)) return(x)
@@ -1116,7 +1118,8 @@ climate_nbsp <- function(x) {
   y <- x[ok]
   Encoding(y)[Encoding(y) == "unknown"] <- "UTF-8"     # source() under LANG=C leaves UTF-8 unmarked
   sp <- paste0("[ ", .CLIM_NBSP, "]")
-  y <- gsub(paste0("(?<![[:alnum:]_.])([rp])", sp, "=", sp), paste0("\\1", .CLIM_NBSP, "=", .CLIM_NBSP), y, perl = TRUE)
+  y <- gsub(paste0("(?<![[:alnum:]_.])([rp])", sp, .CLIM_STAT_SIGN, sp),
+            paste0("\\1", .CLIM_NBSP, "\\2", .CLIM_NBSP), y, perl = TRUE)
   x[ok] <- gsub(paste0("([0-9])", sp, .CLIM_DEG_C), paste0("\\1", .CLIM_NBSP, .CLIM_DEG_C), y, perl = TRUE)
   x
 }

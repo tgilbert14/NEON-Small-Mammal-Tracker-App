@@ -54,7 +54,7 @@ card <- function(t, ...) {
 # ---- the release ------------------------------------------------------------------------------
 # R/climate.R by content, line endings aside (.clim_text_md5): re-pinned with every release, so an
 # app's copy of the layer that was edited, or copied from another release, fails here first.
-LAYER_MD5 <- "e30e92d58be7e82d2385a4f0835c29c4"
+LAYER_MD5 <- "846fe21e1f6d1747f0d8a24e6c3075b3"
 check(identical(.clim_text_md5(file.path(root, "R", "climate.R")), LAYER_MD5) && identical(CLIMATE_PRIORS_VERSION, "2026-12-4"),
       sprintf("R/climate.R is the 2026-12-4 release (md5 %s, line endings aside); if this fails, copy R/climate.R again from the staging folder", substr(LAYER_MD5, 1, 8)))
 
@@ -1026,6 +1026,15 @@ check(identical(bytes(climate_nbsp(c(a = "r = 1", b = NA))), bytes(c(paste0("r",
         is.null(climate_nbsp(NULL)) && identical(climate_nbsp(1:3), 1:3) && identical(climate_nbsp(character(0)), character(0)) &&
         identical(climate_nbsp(list("r = 1")), list("r = 1")) && identical(climate_nbsp(NA), NA),
       "climate_nbsp() keeps NA and names, changes nothing more on a second call, reads UTF-8 that is not marked as such (source() under LANG=C), and returns anything but text as it was")
+# The other signs a page prints beside r and p, typed or as HTML names; a sign with no r or p before
+# it, and an unspaced one, stay as they are (2026-12-15).
+LE <- intToUtf8(8804L); GE <- intToUtf8(8805L)
+nb_signs <- c("<", ">", LE, GE, "&lt;", "&gt;", "&le;", "&ge;")
+nb_sign_in <- c(paste0("best of 20, p ", nb_signs, " 0.05; r ", nb_signs, " 0.5"), "p<0.001; if a < b; Map > 3; cup < 4")
+nb_sign_want <- c(paste0("best of 20, p", NB, nb_signs, NB, "0.05; r", NB, nb_signs, NB, "0.5"), nb_sign_in[9])
+check(identical(bytes(climate_nbsp(nb_sign_in)), bytes(nb_sign_want)) &&
+        identical(bytes(climate_nbsp(nb_sign_want)), bytes(nb_sign_want)),
+      "climate_nbsp() binds <, >, and the two or-equal signs beside r and p, typed or as HTML names, and leaves every other one alone")
 # Every card line made above, plus each weather file's setting lines and the "in context" words for
 # its temperature seasons, which carry the degree values.
 nb_extra <- character(0)
@@ -1037,7 +1046,7 @@ for (k in KINDS) {
                 unlist(lapply(t_k, function(d) climate_rank_words(bk, s_k, d, y_k))))
 }
 nb_lines <- c(ALL_LINES, nb_extra)
-STAT <- paste0("(^|[^[:alnum:]_.])[rp] = |[0-9] ", DEG_C)
+STAT <- paste0("(^|[^[:alnum:]_.])[rp] (=|<|>|", LE, "|", GE, "|&lt;|&gt;|&le;|&ge;) |[0-9] ", DEG_C)
 nb_has <- grepl(STAT, nb_lines, perl = TRUE, useBytes = TRUE)
 nb_page <- climate_nbsp(nb_lines)
 check(!any(grepl(NB, nb_lines, fixed = TRUE, useBytes = TRUE)) &&

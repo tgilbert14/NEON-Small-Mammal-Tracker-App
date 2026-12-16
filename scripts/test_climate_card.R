@@ -8,8 +8,9 @@
 # driver card's setting, driver and caveat lines, the "in context" line and the
 # modal's setting line, and the association scan's "shuffle-null p". Not the
 # "Why this driver" line (table text, which holds no statistic) and nothing
-# written to a file. Static checks over server.R; both fail on main 3bfea15,
-# where those lines go onto the page as plain text. Run from the repository root:
+# written to a file. Static checks over server.R and ui.R; the server.R pair fail
+# on main 3bfea15, where those lines go onto the page as plain text, and the
+# ui.R one on main 2dcc9e3. Run from the repository root:
 #   Rscript --vanilla scripts/test_climate_card.R
 
 args <- commandArgs(trailingOnly = FALSE)
@@ -63,5 +64,23 @@ check(!is.null(uses) && all(uses$wrapped) && identical(got, unname(want)),
 check(!is.null(blocks) && all(blocks$wrapped) && sum(startsWith(blocks$class, "ec-clim-line")) == 3L &&
         sum(blocks$class == "clim-context") == 1L,
       "server.R: each ec-clim-line div and the \"in context\" paragraph carry their text through climate_nbsp()")
+
+# 2026-12-15: a statistic typed into ui.R goes through climate_nbsp() as well.
+# The Population tab's "Driver comparison" popover says "r = -0.50", which split
+# at 320 px. Fails on main 2dcc9e3, where that sentence is a plain string.
+sign_re <- paste0("(?<![[:alnum:]_.])[rp] (=|<|>|", intToUtf8(8804L), "|", intToUtf8(8805L),
+                  "|&lt;|&gt;|&le;|&ge;) [-+", intToUtf8(8722L), "]?[0-9]")
+ui_stats <- list()
+walk_ui <- function(e, parent = NULL) {
+  if (is.character(e) && length(e) == 1L && !is.na(e) && grepl(sign_re, e, perl = TRUE))
+    ui_stats[[length(ui_stats) + 1L]] <<- data.frame(text = substr(e, 1L, 50L), wrapped = nbsp_call(parent))
+  if (is.call(e)) for (i in seq_along(e)[-1L]) if (!identical(e[[i]], quote(expr = ))) walk_ui(e[[i]], e)
+}
+for (ex in parse("ui.R", keep.source = FALSE, encoding = "UTF-8")) walk_ui(ex)
+ui_stats <- do.call(rbind, ui_stats)
+check(!is.null(ui_stats) && all(ui_stats$wrapped),
+      sprintf("ui.R: each r or p statistic typed into the page passes through climate_nbsp() (%s)",
+              if (is.null(ui_stats)) "none found" else
+                paste(sprintf("%s\"%s...\"", ifelse(ui_stats$wrapped, "", "NOT WRAPPED "), trimws(ui_stats$text)), collapse = "; ")))
 
 cat(sprintf("\nAll %d climate card checks passed.\n", passed))
